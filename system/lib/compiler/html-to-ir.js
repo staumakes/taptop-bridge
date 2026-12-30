@@ -1,9 +1,10 @@
 const path = require('node:path');
-const { computeSourceRevision, isSafeRelativePath, validateHtmlCompilerManifest, validateBehaviorManifest } = require('../html-ir-contract');
+const { computeSourceRevision, isSafeRelativePath, validateHtmlCompilerManifest, validateBehaviorManifest, FORM_NODE_KINDS } = require('../html-ir-contract');
+const { FORM_LEAF_KINDS } = require('../form-normalizer');
 
 const CONTAINER_TAGS = new Set(['div', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside', 'ul', 'ol', 'li']);
 const TEXT_TAGS = new Set(['p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'small', 'blockquote']);
-const SERVICE_ATTRIBUTES = new Set(['class', 'data-taptop-key', 'data-taptop-kind']);
+const SERVICE_ATTRIBUTES = new Set(['class', 'data-taptop-key', 'data-taptop-kind', 'data-taptop-form']);
 
 class HtmlIrCompileError extends Error {
   constructor(code, message, source) {
@@ -87,7 +88,7 @@ function inferKind(element, source) {
   const attributes = attributesOf(element);
   const override = attributes['data-taptop-kind'];
   if (override) {
-    if (!new Set(['container', 'text', 'link', 'link-block', 'button', 'image', 'inline-svg', 'rich-text']).has(override)) {
+    if (!new Set(['container', 'text', 'link', 'link-block', 'button', 'image', 'inline-svg', 'rich-text', ...FORM_NODE_KINDS]).has(override)) {
       throw new HtmlIrCompileError('UNSUPPORTED_NODE_KIND', `unsupported data-taptop-kind ${JSON.stringify(override)}`, source);
     }
     return override;
@@ -134,9 +135,13 @@ async function parseHtmlToIr({
   }
   const root = matches[0];
   // The markup inside an SVG icon or a rich-text block is content, not layers.
-  const isLeafLayer = element => element.tagName === 'svg' || attributesOf(element)['data-taptop-kind'] === 'rich-text';
+  const kindAttribute = element => attributesOf(element)['data-taptop-kind'];
+  const isLeafLayer = element => element.tagName === 'svg' || kindAttribute(element) === 'rich-text' || FORM_LEAF_KINDS.has(kindAttribute(element));
+  // Options after the first of a native radio or checkbox group are data of the
+  // group's repeater, not layers.
+  const isRepeatedOption = element => kindAttribute(element) === 'form-option-copy';
   const elements = [];
-  const collect = element => { elements.push(element); if (!isLeafLayer(element)) for (const child of elementChildren(element)) collect(child); };
+  const collect = element => { elements.push(element); if (!isLeafLayer(element)) for (const child of elementChildren(element)) if (!isRepeatedOption(child)) collect(child); };
   collect(root);
   const classCounts = new Map();
   for (const element of elements) for (const className of classNames(element)) classCounts.set(className, (classCounts.get(className) || 0) + 1);
@@ -169,8 +174,8 @@ async function parseHtmlToIr({
   for (const [key, element] of keyed) {
     const source = sourceLocation(element, root, manifest.html);
     const kind = inferKind(element, source);
-    const leaf = kind === 'rich-text' || kind === 'inline-svg';
-    const childElements = leaf ? [] : elementChildren(element);
+    const leaf = kind === 'rich-text' || kind === 'inline-svg' || FORM_LEAF_KINDS.has(kind);
+    const childElements = leaf ? [] : elementChildren(element).filter((child) => !isRepeatedOption(child));
     const text = leaf ? '' : directText(element);
     if (text && childElements.length) {
       throw new HtmlIrCompileError('MIXED_HTML_CONTENT', 'visible direct text mixed with child elements needs an explicit adapter', source);
@@ -190,6 +195,13 @@ async function parseHtmlToIr({
     if (behaviorKey) node.behaviorKey = behaviorKey;
     if (['text', 'link', 'button'].includes(kind)) node.text = text;
     if (kind === 'rich-text') node.html = serialize(element);
+    if (['form-label', 'form-error', 'form-submit-text', 'form-option-text'].includes(kind)) node.html = serialize(element).trim();
+    if (kind === 'form-submit' && !childElements.length) node.text = text;
+    const formSpec = attributesOf(element)['data-taptop-form'];
+    if (formSpec) {
+      try { node.form = JSON.parse(formSpec); }
+      catch { throw new HtmlIrCompileError('INVALID_FORM_SPEC', 'data-taptop-form must be JSON written by the normalizer', source); }
+    }
     if (kind === 'inline-svg') {
       const markup = { ...element, attrs: (element.attrs || []).filter(({ name }) => !SERVICE_ATTRIBUTES.has(name)) };
       node.html = serializeOuter(markup);
@@ -197,10 +209,13 @@ async function parseHtmlToIr({
     if (kind === 'image') {
       const attrs = attributesOf(element);
       if (!attrs.src || !isSafeRelativePath(attrs.src)) throw new HtmlIrCompileError('IMAGE_ASSET_PATH_REQUIRED', 'image src must be a portable relative path', source);
-      // Without width/height attributes the file's own size is the intrinsic size.
+      // Taptop delivers the image scaled down to this size, so a raster file keeps
+      // its own pixels: with the attributes of a 2x file (width="400" for 800px)
+      // Retina screens got the 1x picture. The displayed width is the class's.
       const intrinsic = assetDimensions[path.posix.normalize(path.posix.join(path.posix.dirname(manifest.html), attrs.src))] || {};
-      const width = Number(attrs.width) || intrinsic.width;
-      const height = Number(attrs.height) || intrinsic.height;
+      const ownPixels = !/\.svg$/i.test(attrs.src) && intrinsic.width >= (Number(attrs.width) || 0) && intrinsic.height >= (Number(attrs.height) || 0);
+      const width = ownPixels ? intrinsic.width : Number(attrs.width) || intrinsic.width;
+      const height = ownPixels ? intrinsic.height : Number(attrs.height) || intrinsic.height;
       if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
         throw new HtmlIrCompileError('IMAGE_INTRINSIC_SIZE_REQUIRED', 'image needs positive width and height attributes', source);
       }

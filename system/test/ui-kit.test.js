@@ -44,7 +44,10 @@ test('sections and navigation entries exist only for supplied data', () => {
 test('the generated kit normalizes cleanly and opens its menu on phones', async () => {
   const { css, html } = renderUiKitDocument(DEFAULT_KIT);
   assert.doesNotMatch(css, /var\(|url\(|clamp\(|!important|@font-face|@keyframes/);
-  assert.doesNotMatch(html, /style=|<script|<input|<select|<textarea| id=/);
+  assert.doesNotMatch(html, /style=|<script| id=/);
+  // Form fields are a real <form>: Bridge builds the native Form widget from it.
+  assert.match(html, /<form class="form-demo"[^>]*name="Contact form"/);
+  assert.match(html, /<input class="choice-input"[^>]*type="checkbox"/);
   const result = await normalizeHtmlSource({ htmlText: html, cssText: css });
   assert.equal(result.report.ok, true, JSON.stringify(result.report.items.filter(item => item.level === 'error')));
   assert.deepEqual(result.behaviors.behaviors.map(item => [item.adapter, item.config]), [['taptop/embed-menu-v1', { rootClass: 'kit', toggleClass: 'kit-burger', panelClass: 'kit-sidebar', openClass: 'is-open', backdropClass: 'kit-backdrop', anchorPrefix: 'kit-section--' }]]);
@@ -89,6 +92,10 @@ test('the default kit compiles into a valid Taptop package', async () => {
   assert.ok(JSON.parse(fs.readFileSync(path.join(root, 'ui-kit.json'), 'utf8')).behaviorPackages.some(item => /behavior-menu/.test(JSON.stringify(item).slice(0, 4000)) || /taptopMenuBound/.test(JSON.stringify(item))));
   assert.ok(result.nodes > 400);
   assert.ok(result.classes > 200);
+  // The demo form is Taptop's native Form widget, not boxes that look like fields.
+  const pkg = fs.readFileSync(path.join(root, 'ui-kit.json'), 'utf8');
+  for (const widget of ['tt_form', 'tt_form_input', 'tt_form_select', 'tt_form_textarea', 'tt_form_checkbox_group', 'tt_form_radio_group']) assert.match(pkg, new RegExp(`"widgetName":\\s*"${widget}"`));
+  assert.doesNotMatch(JSON.stringify(normalized.report || {}), /FORM_LOOKALIKE/);
 });
 
 test('writeUiKit creates the kit in a project without overwriting', () => {

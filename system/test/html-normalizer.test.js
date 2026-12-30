@@ -308,6 +308,12 @@ test('a scroll reveal whose state class only a dropped script adds shows its fin
   assert.equal(rules['screen .card__image'].opacity, '1', 'a child shown through the state of its card');
   assert.equal(rules['screen .tab'].opacity, '0', 'a state class present in the markup is a real state, kept as written');
   assert.ok(codes(result.report).includes('REVEAL_STATE_APPLIED'));
+  // The animation itself is not lost: a generated reveal Embed plays it on the published page.
+  const reveal = result.behaviors.behaviors.find(item => item.adapter === 'taptop/embed-reveal-v1');
+  assert.deepEqual(reveal.config, { mode: 'state', targets: [{ targetClass: 'card', stateClass: 'is-visible' }] });
+  assert.match(result.embedCss, /html\.toolkit-reveal-on \.card:not\(\.is-visible\) \{ opacity: 0; transform: translateY\(16px\); \}/);
+  assert.match(result.embedCss, /html\.toolkit-reveal-on \.card:not\(\.is-visible\) \.card__image \{ opacity: 0; \}/);
+  assert.ok(codes(result.report).includes('REVEAL_DECLARED'));
 });
 
 test('drops document smooth scrolling because it freezes the Taptop editor canvas', async () => {
@@ -391,7 +397,8 @@ test('a keyed copy of the original carries the same data-taptop-key as the resul
   assert.match(result.keyedOriginal, /<script>x\(\)<\/script>/);
   assert.equal(keyOf(result.keyedOriginal, 'summary class="faq-question"'), keyOf(result.html, 'div class="faq-question'));
   assert.equal(keyOf(result.keyedOriginal, 'p class="faq-text"'), keyOf(result.html, 'p class="faq-text"'));
-  assert.equal(keyOf(result.keyedOriginal, 'img class="cta-icon"'), keyOf(result.html, 'img class="cta-icon"'));
+  assert.ok(keyOf(result.html, 'img class="cta-icon'));
+  assert.equal(keyOf(result.keyedOriginal, 'img class="cta-icon"'), keyOf(result.html, 'img class="cta-icon'));
 });
 
 test('repeated body and element rules follow the cascade: the later rule wins, class rules still win over both', async () => {
@@ -439,7 +446,8 @@ test('inline SVG stays as one SVG Icon layer with the size it rendered at in the
   const html = page('<div class="row"><svg width="24" height="20" viewBox="0 0 24 20" fill="none"><path d="M0 0h24v20H0z" fill="#1d7afc"/></svg><p class="t">Label</p></div>');
   const result = await normalizeHtmlSource({ htmlText: html, cssText: '.row { display: block; } .t { margin: 0; }' });
   assert.equal(result.report.ok, true, JSON.stringify(result.report.items.filter(i => i.level === 'error')));
-  assert.match(result.html, /<svg (?=[^>]*class="row__svg")(?=[^>]*viewBox="0 0 24 20")[^>]*><path d="M0 0h24v20H0z" fill="#1d7afc"><\/path><\/svg>/);
+  // The coloured path keeps its colour through SVG_PAINT_TO_EMBED (Taptop repaints it otherwise).
+  assert.match(result.html, /<svg (?=[^>]*class="row__svg row__svg--paint")(?=[^>]*viewBox="0 0 24 20")[^>]*><path d="M0 0h24v20H0z" fill="#1d7afc"><\/path><\/svg>/);
   assert.doesNotMatch(result.html, /<path[^>]*data-taptop-key/);
   const rules = rulesOf(result.css);
   assert.equal(rules['screen .row__svg'].width, '24px');
@@ -799,4 +807,100 @@ test('nested CSS rules apply to their nested selector, not to the parent', async
   assert.notEqual(rules['screen .track'].display, 'flex', '> .row is the child row, not the track');
   assert.ok(Object.entries(rules).some(([selector, decls]) => selector.startsWith('screen .row') && decls.display === 'flex'), '> .row reaches the row');
   assert.ok(codes(result.report).includes('CSS_NESTING_FLATTENED'));
+});
+
+test('a flex text keeps its alignment in Taptop through text-align, the source class stays as it is', async () => {
+  const html = page('<div class="root"><p class="num">1</p><p class="end">2</p><p class="plain">3</p><p class="own">4</p><p class="col">5</p><div class="num"><span class="inner">6</span></div></div>');
+  const cssText = `.num { display: flex; justify-content: center; width: 40px; } .end { display: flex; justify-content: flex-end; } .plain { display: block; justify-content: center; }
+    .own { display: flex; justify-content: center; text-align: right; } .col { display: flex; flex-direction: column; justify-content: center; }
+    @media (max-width: 479px) { .num { justify-content: flex-start; } }`;
+  const result = await normalizeHtmlSource({ htmlText: html, cssText });
+  const rules = rulesOf(result.css);
+  const classOf = text => new RegExp(`class="([^"]*)"[^>]*>${text}<`).exec(result.html)[1];
+  assert.equal(classOf('1'), 'num u-bridge-align-center-479-left', 'no order class puts the wide value back on phones');
+  assert.match(classOf('2'), /u-bridge-align-right/);
+  for (const text of ['3', '4', '5']) assert.doesNotMatch(classOf(text), /u-bridge-align/);
+  assert.equal(rules['screen .num']['text-align'], undefined, 'a container with the same class is not touched');
+  assert.deepEqual(rules['screen .u-bridge-align-center-479-left'], { 'text-align': 'center' });
+  assert.deepEqual(rules['(max-width: 479px) .u-bridge-align-center-479-left'], { 'text-align': 'left' });
+  assert.ok(codes(result.report).includes('TEXT_JUSTIFY_TO_ALIGN'));
+});
+
+test('texts with one alignment share one class', async () => {
+  const result = await normalizeHtmlSource({ htmlText: page('<div class="root"><p class="a">1</p><p class="b">2</p></div>'), cssText: '.a, .b { display: flex; justify-content: center; }' });
+  assert.equal(new Set(result.html.match(/u-bridge-align-[\w-]+/g)).size, 1);
+});
+
+test('an image sized only by its width attribute keeps that width', async () => {
+  const html = page('<div class="root"><img class="pic" src="a.png" width="400" height="300" alt=""><img class="pic" src="b.png" width="200" height="150" alt=""><img class="sized" src="c.png" width="400" height="300" alt=""><img class="tall" src="d.png" width="400" height="300" alt=""><img class="zoom" src="e.png" width="50%" alt=""></div>');
+  const result = await normalizeHtmlSource({ htmlText: html, cssText: '.pic { max-width: 100%; } .sized { width: 120px; height: 90px; } .tall { height: 32px; } .zoom { opacity: .9; }' });
+  const rules = rulesOf(result.css);
+  const classes = [...result.html.matchAll(/<img class="([^"]+)"/g)].map(match => match[1]);
+  assert.match(classes[0], /u-bridge-w-400px/);
+  assert.match(classes[1], /u-bridge-w-200px/);
+  assert.equal(classes[2], 'sized');
+  assert.match(classes[3], /u-bridge-only-w-400px/, 'the browser applies the width attribute next to a CSS height');
+  assert.match(classes[4], /u-bridge-w-50pct/);
+  assert.deepEqual(rules['screen .u-bridge-w-400px'], { width: '400px', height: 'auto' });
+  assert.equal(rules['screen .pic'].width, 'auto', 'the shared class has the same rules on every page');
+  assert.match(classes[4], /zoom--order-/, 'a class sorting after the width class does not win in Taptop');
+});
+
+test('an alignment class does not rename the order class of an element', async () => {
+  const css = align => `.z { color: #111111; ${align} } .a { color: #222222; }`;
+  const orderName = async align => /class="[^"]*?([\w-]+--order-[a-z]+)/.exec((await normalizeHtmlSource({ htmlText: page('<div class="root"><p class="z a">1</p></div>'), cssText: css(align) })).html)[1];
+  assert.equal(await orderName('display: flex; justify-content: center;'), await orderName('display: flex;'));
+});
+
+const alignOf = async (cssText, body = '<div class="root"><p class="b">1</p></div>') => {
+  const result = await normalizeHtmlSource({ htmlText: page(body), cssText });
+  return { result, name: /u-bridge-align-[\w-]+/.exec(result.html)?.[0] || null };
+};
+
+test('every way to centre a flex or grid text becomes text-align', async () => {
+  for (const css of ['display: grid; place-content: center;', 'display: grid; justify-content: center;', 'display: grid; place-items: center;', 'display: flex; justify-content: center;', 'display: flex; flex-direction: column; align-items: center;']) {
+    assert.equal((await alignOf(`.b { ${css} }`)).name, 'u-bridge-align-center', css);
+  }
+  assert.equal((await alignOf('.b { display: flex; flex-direction: row-reverse; justify-content: flex-end; }')).name, null);
+  assert.equal((await alignOf('.b { display: flex; flex-direction: row-reverse; justify-content: flex-start; }')).name, 'u-bridge-align-right');
+});
+
+test('alignment inherited from a parent is respected', async () => {
+  const centered = '.root { text-align: center; } ';
+  assert.equal((await alignOf(`${centered}.b { display: flex; justify-content: center; } @media (max-width: 991px) { .b { display: block; } }`)).name, null, 'centered on every width already');
+  assert.equal((await alignOf(`${centered}.b { display: flex; justify-content: flex-start; width: 200px; }`)).name, 'u-bridge-align-left');
+  assert.equal((await alignOf(`${centered}.b { display: flex; justify-content: flex-end; } @media (max-width: 767px) { .b { display: block; } }`)).name, 'u-bridge-align-right-767-center');
+  assert.equal((await alignOf(`${centered}.b { display: flex; }`)).name, null, 'without justify-content the text keeps the parent alignment');
+});
+
+test('a text-align of the source counts from the width where it applies', async () => {
+  const { result, name } = await alignOf('.b { display: flex; justify-content: center; } @media (max-width: 479px) { .b { text-align: right; } }');
+  assert.equal(name, 'u-bridge-align-center');
+  assert.doesNotMatch(result.html, /--order-/);
+  assert.equal(rulesOf(result.css)['(max-width: 479px) .b']['text-align'], 'right');
+});
+
+test('a justification in a media query without a Taptop breakpoint takes its text-align to the embed', async () => {
+  const { result } = await alignOf('.b { display: flex; justify-content: center; } @media (max-width: 600px) { .b { justify-content: flex-start; } }');
+  assert.match(result.embedCss, /@media \(max-width: 600px\) \{\s*\.b \{ justify-content: flex-start; \}\s*\.b\.u-bridge-align-center \{ text-align: left; \}/);
+});
+
+test('a source class with the name of a generated one is not mixed with it', async () => {
+  const { result } = await alignOf('.u-bridge-align-center { text-align: center; color: #111111; } .b { display: flex; justify-content: center; }', '<div class="root"><p class="u-bridge-align-center">0</p><p class="b">1</p></div>');
+  assert.match(result.html, /class="b u-bridge-align-center--b"/);
+});
+
+test('an image sized only by its height attribute keeps that height, and every <picture> variant its width', async () => {
+  const tall = await normalizeHtmlSource({ htmlText: page('<div class="root"><img class="logo" src="a.png" height="40" alt=""></div>'), cssText: '.logo { opacity: .9; }' });
+  assert.match(tall.html, /class="logo u-bridge-h-40px/);
+  assert.deepEqual(rulesOf(tall.css)['screen .u-bridge-h-40px'], { width: 'auto', height: '40px' });
+  const picture = await normalizeHtmlSource({ htmlText: page('<div class="root"><picture><source media="(max-width: 479px)" srcset="b.png"><img class="art" src="a.png" width="100" alt=""></picture></div>'), cssText: '.art { opacity: .9; }' });
+  assert.equal((picture.html.match(/u-bridge-w-100px/g) || []).length, 2);
+});
+
+test('an image with a CSS width keeps the height of its attribute', async () => {
+  const result = await normalizeHtmlSource({ htmlText: page('<div class="root"><img class="cover" src="a.png" width="600" height="400" alt=""></div>'), cssText: '.cover { width: 100%; object-fit: cover; }' });
+  assert.match(result.html, /class="cover u-bridge-only-h-400px/);
+  const auto = await normalizeHtmlSource({ htmlText: page('<div class="root"><img class="cover" src="a.png" width="600" height="400" alt=""></div>'), cssText: 'img { height: auto; } .cover { width: 100%; }' });
+  assert.doesNotMatch(auto.html, /u-bridge/);
 });

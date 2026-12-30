@@ -9,7 +9,7 @@ const CUSTOM_ONLY_PROPERTIES = new Set([
   'object-fit',
   // 2026-09-28: the rule-shape-differences.json audit said `transform` was
   // native (isCustom:false in a real source sample), but a live paste with
-  // a plain string value (`rotate(45deg)`) proved otherwise: setCSS did not
+  // a plain string value (`rotate(45deg)`) proved otherwise: the runtime class write did not
   // throw, yet the readback came back completely empty
   // ({source,isCustom,available}, no value at all) — the native classStyle
   // handler silently failed to store it. `transform-origin` and
@@ -20,7 +20,7 @@ const CUSTOM_ONLY_PROPERTIES = new Set([
   'transform-origin',
   'perspective-origin',
   // 2026-09-28: `background-position` hit the identical empty-readback
-  // failure as `transform` (setCSS didn't throw, getCSS came back exactly
+  // failure as `transform` (the class write didn't throw, the readback came back exactly
   // {source,isCustom,available}, no value) — its plain string value
   // ("center") is silently dropped by whatever native handler is registered
   // for it. `background-repeat` then failed the exact same way live
@@ -374,7 +374,11 @@ function toTaptopRule(prop, value) {
   // shorthand) down to single-spaced text before it lands in the export.
   // A length property sends max-content as a custom rule below, which Taptop keeps.
   const collapsed = value.replace(/\s+/g, ' ').trim();
-  const normalized = LENGTH_PROPERTIES.has(prop) ? collapsed : normalizeRiskyKeyword(collapsed);
+  // Taptop's class sync refuses a gap of `normal` ("Не удалось обновить класс
+  // .x (row-gap)", live import 2026-12-07): the gap control holds a number and
+  // unit only. In flex and grid layouts `normal` is a 0px gap; a bare 0 gets its unit too.
+  const gapNormal = (prop === 'row-gap' || prop === 'column-gap') && (collapsed === 'normal' || collapsed === '0');
+  const normalized = gapNormal ? '0px' : LENGTH_PROPERTIES.has(prop) ? collapsed : normalizeRiskyKeyword(collapsed);
   // Taptop's numeric controls cannot hold a math function: a pasted
   // `width: calc((100% - 10px) / 2)` is stored as 0px (read live 2026-10-08).
   // As a custom rule Taptop keeps the expression verbatim.

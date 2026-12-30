@@ -59,8 +59,8 @@ test('toTaptopRule keeps unsupported shorthand and modern layout properties on t
 
 // A real native widget export (rule-shape-differences.json) marked
 // `transform` isCustom:false, but a live paste of our generated
-// `rotate(45deg)` rule proved that sample misleading: setCSS didn't throw,
-// yet getCSS read back completely empty ({source,isCustom,available}, no
+// `rotate(45deg)` rule proved that sample misleading: the class write didn't throw,
+// yet the readback was completely empty ({source,isCustom,available}, no
 // value at all) — the native classStyle handler silently dropped it.
 // transform-origin/perspective-origin share the same subsystem and are kept
 // alongside it rather than waiting to hit the identical failure live.
@@ -363,4 +363,12 @@ test('toTaptopRule gives a custom length line-height its number and unit so a pa
     assert.equal(rule.number, undefined, value);
   }
   assert.deepEqual(toTaptopRule('line-height', '24px'), { name: 'line-height', value: '24px', isCustom: false, serializeValue: '24px', number: 24, unit: 'px' });
+});
+
+test('toTaptopRule writes a normal gap as 0px: Taptop class sync refuses the keyword (live import 2026-12-07)', () => {
+  for (const prop of ['row-gap', 'column-gap']) {
+    assert.deepEqual(toTaptopRule(prop, 'normal'), { name: prop, value: '0px', isCustom: false, serializeValue: '0px', number: 0, unit: 'px' });
+  }
+  assert.equal(toTaptopRule('row-gap', '0').number, 0);
+  assert.equal(toTaptopRule('row-gap', '12px').number, 12);
 });

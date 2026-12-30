@@ -43,7 +43,7 @@ function buildButton(makeTag, { parent, bemClasses, text, className = 'button', 
   return tButton;
 }
 
-// Author-confirmed container-link primitive from GoodMade/tthelper_data's FAQ
+// Container-link primitive confirmed on a native FAQ
 // fixture. A real link is not a button with two fields removed: it is
 // tt_link_universal/tt_link_block, has tagName "a", the system class
 // "link-block", screen.type "link" and SET_LINK_UNIVERSAL capability.

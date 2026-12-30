@@ -13,6 +13,7 @@ Read before extracting a Figma page. Each item was hit in a real transfer.
 | Typography styles | Role classes carry font only; colour comes from the parent or a colour class, so a role never repaints text on a coloured surface |
 | Figma frames are 1440/768/480/390 but Taptop canvases are 992/768/480/320 | Check 992–1199 (add a range rule in the embed stylesheet if the 1440 composition collides) and 320 (no horizontal scroll) |
 | Inconsistent component sizes between frames (e.g. one button keeps the larger size) | Follow the frame with a page-level modifier class; do not change the kit role |
+| A form in the design (fields are frames with a placeholder, the button a frame) | Write a real `<form>` with `<label>`, `<input type>`, `<select>`, `<textarea>` and one `<button type="submit">`, so Bridge builds Taptop's native Form widget; a required mark in the design becomes `required`. Never draw fields with `div`s (`FORM_LOOKALIKE`) |
 | Absolute compositions (hero collages) | Position in % of a container with `aspect-ratio`, so the composition scales between frames |
 
 After extraction: compare page heights with every Figma frame (they should match to ±1 px), then build the artifact and run the comparison tool (it simulates the Taptop base classes) at all eight widths.

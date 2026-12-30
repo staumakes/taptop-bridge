@@ -155,6 +155,36 @@
         "serializerAdapter": null,
         "editorRoundtrip": null
       }
+    },
+    {
+      "id": "taptop/embed-compare-v1",
+      "category": "slider",
+      "status": "locally-reproduced",
+      "blockerReason": "Uses the accordion embed transport; the generated before/after script has local tests, a published-page check and an editor roundtrip are still required.",
+      "observations": [
+        "contracts/behaviors/observations/taptop-embed-compare-v1.json"
+      ],
+      "evidence": {
+        "nativeFixture": "contracts/behaviors/fixtures/tt-embed-v1.json",
+        "contract": "docs/behavior-embed-roadmap.md",
+        "serializerAdapter": "lib/compare-embed-code.js",
+        "editorRoundtrip": null
+      }
+    },
+    {
+      "id": "taptop/embed-custom-v1",
+      "category": "custom",
+      "status": "locally-reproduced",
+      "blockerReason": "Uses the accordion embed transport; the wrapper around page scripts has local tests, a published-page check and an editor roundtrip are still required.",
+      "observations": [
+        "contracts/behaviors/observations/taptop-embed-custom-v1.json"
+      ],
+      "evidence": {
+        "nativeFixture": "contracts/behaviors/fixtures/tt-embed-v1.json",
+        "contract": "docs/html-normalizer.md",
+        "serializerAdapter": "lib/custom-embed-code.js",
+        "editorRoundtrip": null
+      }
     }
   ]
 }

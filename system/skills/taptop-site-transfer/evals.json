@@ -24,7 +24,7 @@
     "should_trigger": false
   },
   {
-    "prompt": "Сделай следующую страницу для сайта, контакты.",
+    "prompt": "Перенеси следующую страницу, контакты, из того же Figma-файла.",
     "should_trigger": true,
     "expected": "Run projects; with several projects ask which one; never pick by memory or alphabet."
   },
@@ -51,5 +51,15 @@
   {
     "prompt": "Почини стили в моём React-приложении.",
     "should_trigger": false
+  },
+  {
+    "prompt": "Хочу сайт для кофейни, исходников нет.",
+    "should_trigger": false,
+    "expected": "taptop-site-create handles a new site without a source."
+  },
+  {
+    "prompt": "Сделай новую страницу о доставке для моего сайта, макета нет.",
+    "should_trigger": false,
+    "expected": "taptop-site-create; the transfer route starts only after an approved design."
   }
 ]

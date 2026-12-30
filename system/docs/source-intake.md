@@ -20,6 +20,35 @@ npm run toolkit -- intake projects/my-site input/home/intake.json
 
 Укажи brief, визуальное направление и `ai.approved: true`. Новые значения и компоненты появляются только после подтверждённого направления; их источник записывается в evidence. Этот режим не означает точную передачу Figma.
 
+Интерактив прототипа не должен теряться при переносе. Положи копию прототипа с этапа дизайна в проект и укажи путь в `ai.prototype`; без него intake предупреждает `MISSING_AI_PROTOTYPE`. Каждый интерактивный кусок перечисли в `ai.interactions`:
+
+```json
+"ai": {
+  "brief": "…", "visualDirection": "…", "approved": true,
+  "prototype": "design/prototype/home.html",
+  "interactions": [
+    { "selector": ".ba-frame", "what": "слайдер «было — стало»", "behavior": "compare" },
+    { "selector": ".rail", "what": "слайдер афиши", "behavior": "swiper" },
+    { "selector": ".donate__card", "what": "форма подписки", "behavior": "form" }
+  ]
+}
+```
+
+`behavior` — `accordion`, `tabs`, `menu`, `compare`, `swiper`, `reveal`, `form`, `custom` или `unsupported`. Сборка проверяет, что элемент с классом `selector` есть на странице и его покрывает сгенерированное поведение этого вида; для `form` — родная форма Taptop, собранная из `<form>`. Если покрытия нет, сборка останавливается с `INTERACTION_NOT_COVERED`, если элемента нет — с `INTERACTION_UNMATCHED`. Прототип или страница со `<script>` без описи останавливает сборку с `AI_INTERACTIONS_UNDECLARED`. `custom` покрывается скриптом страницы с тем же `selector` (раздел «Скрипты страницы» ниже). `unsupported` — только то, что без сервера не сделать; такие записи выводятся предупреждением `INTERACTION_UNSUPPORTED`, о них нужно сказать владельцу. Опции Swiper (`html.sliders`) задаются и в этом режиме, как в разделе ниже.
+
+## Скрипты страницы
+
+Интерактив, для которого у Bridge нет готового поведения (фильтр, калькулятор, GSAP, видео, карта), агент пишет сам и перечисляет в `customCode` — для любого `sourceType`:
+
+```json
+"customCode": [
+  { "selector": ".goods", "what": "фильтр по породе", "script": "input/home/custom/filter.js" },
+  { "selector": ".hero", "what": "сцена при прокрутке", "script": "input/home/custom/hero.js", "libraries": ["https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"] }
+]
+```
+
+`selector` — один класс корневого элемента блока, `script` — путь к `.js` от папки проекта, `libraries` — ссылки https, на CDN с точной версией. Ошибка в записи — `INVALID_CUSTOM_CODE`. Как писать скрипт — [кастом-код](../skills/taptop-site-transfer/references/custom-code.md), что проверяет сборка — [page script contract](html-normalizer.md#page-script-contract).
+
 ## HTML/CSS
 
 Положи присланные файлы без изменений в `input/<имя>/` (HTML, CSS и изображения рядом с HTML или во вложенных папках) и укажи в intake безопасные относительные пути к HTML и хотя бы одному CSS-файлу. Затем зарегистрируй артефакт с теми же файлами; если страница использует UI-kit проекта, первым стилем указывается `design-system/roles.css` и добавляется `--depends ui-kit`. Intake — входной контракт; он отдельный от манифеста компилятора, который сборка создаёт сама.

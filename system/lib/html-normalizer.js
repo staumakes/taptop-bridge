@@ -6,19 +6,28 @@ const postcss = require('postcss');
 const { RESERVED_CLASS_NAMES, renamedClass, counterSafeClass } = require('./taptop-system-classes');
 const crypto = require('node:crypto');
 const { parseSelector, staticPart, selectMatching, specificity, STRUCTURAL } = require('./selector-match');
+const { customCodeProblems } = require('./custom-embed-code');
+const { analyseScript, selectorParts } = require('./script-code');
+const { prepareForms, FORM_LEAF_KINDS } = require('./form-normalizer');
 
 const BREAKPOINTS = { 991: '(max-width: 991px)', 767: '(max-width: 767px)', 479: '(max-width: 479px)' };
 const MEDIA_ORDER = ['screen', BREAKPOINTS[991], BREAKPOINTS[767], BREAKPOINTS[479]];
 const STATE_PSEUDO = new Set([':hover', ':focus', ':focus-visible', ':active']);
 const INHERITED = new Set(['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'word-spacing',
   'overflow-wrap', 'word-wrap', 'word-break', 'white-space', 'hyphens', 'text-wrap', 'text-indent', 'text-shadow', 'font-variant', 'font-feature-settings', 'font-variation-settings', 'font-stretch', 'text-rendering', 'cursor', 'visibility', 'direction', 'list-style-type', 'tab-size']);
-const KEEP_ATTRIBUTES = { a: ['href'], button: ['type'], img: ['src', 'width', 'height', 'alt'] };
+const KEEP_ATTRIBUTES = { a: ['href'], button: ['type'], img: ['src', 'width', 'height', 'alt'],
+  // Form controls keep what the native form fields need and the preview shows.
+  input: ['type', 'placeholder', 'name', 'value', 'required', 'maxlength'], textarea: ['placeholder', 'name', 'rows', 'required', 'maxlength'],
+  select: ['name', 'required'], option: ['value', 'selected'] };
+// Source tags a page script must not search for: their Taptop layers are divs and links.
+const TAGS_WITHOUT_LAYER = new Set(['ul', 'ol', 'li', 'dl', 'dt', 'dd', 'section', 'article', 'header', 'footer', 'nav', 'main', 'aside', 'figure', 'figcaption', 'blockquote', 'button', 'label', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 const BLOCKED_TAGS = new Set(['script', 'style', 'iframe', 'form', 'input', 'select', 'textarea', 'video', 'audio', 'canvas', 'object', 'embed']);
 // Inline formatting a Taptop Rich Text layer keeps verbatim (checked live 2026-10-11).
 const RICH_INLINE_TAGS = new Set(['span', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'br', 'a', 'sup', 'sub', 'small', 'mark', 'code']);
 const isRichText = node => attr(node, 'data-taptop-kind') === 'rich-text';
-// Children of an SVG icon or a rich-text block are markup inside one layer, not layers.
-const isLeafLayer = node => node.tagName === 'svg' || isRichText(node);
+// Children of an SVG icon, a rich-text block or a form label are markup inside one layer, not layers.
+const isFormKind = node => /^form(-|$)/.test(attr(node, 'data-taptop-kind') || '');
+const isLeafLayer = node => node.tagName === 'svg' || isRichText(node) || FORM_LEAF_KINDS.has(attr(node, 'data-taptop-kind'));
 const BORDER_STYLES = new Set(['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
 const CLASS_SELECTOR = /^\.[_a-zA-Z-][_a-zA-Z0-9-]*$/;
 const STATE_SELECTOR = /^(\.[_a-zA-Z-][_a-zA-Z0-9-]*)(:hover|:focus-visible|:focus|:active)$/;
@@ -30,6 +39,11 @@ const TAPTOP_PREVIEW_CSS = 'body {\n  margin: 0;\n}\n\n* {\n  box-sizing: border
 // (read from the editor canvas, 2026-10-08). The normalizer neutralizes the
 // values the source never asked for; the preview applies the same base with
 // zero specificity so a local comparison shows what Taptop will render.
+function box(prop, value, name = side => `${prop}-${side}`) {
+  return Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => [name(side), value]));
+}
+const FORM_CONTROL_BASE = { 'background-color': 'transparent', 'background-image': 'linear-gradient(#f5f5f5, #f5f5f5)', ...box('border', '1px', side => `border-${side}-width`),
+  ...box('border', 'solid', side => `border-${side}-style`), ...box('border', '#eee', side => `border-${side}-color`), 'border-radius': '3px', 'flex-shrink': '1', width: '100%', display: 'block' };
 const TAPTOP_BASE = {
   container: { width: '100%', position: 'relative' },
   text: { display: 'inline-flex', 'vertical-align': 'top', position: 'relative', margin: '0' },
@@ -40,7 +54,28 @@ const TAPTOP_BASE = {
   // Rich Text layer .tt-rich-text (editor canvas stylesheet, 2026-10-12).
   'rich-text': { display: 'block', position: 'relative', margin: '0', 'max-width': '100%' },
   // SVG Icon layer (editor canvas, 2026-10-11): the inner <svg> fills it.
-  svg: { display: 'inline-flex', position: 'relative', width: '32px', height: '32px', overflow: 'hidden', 'align-items': 'center', 'justify-content': 'center' }
+  svg: { display: 'inline-flex', position: 'relative', width: '32px', height: '32px', overflow: 'hidden', 'align-items': 'center', 'justify-content': 'center' },
+  // Native Form widget parts (tt_default_styles.css of a published site, 2026-12-07).
+  form: { display: 'flex', 'flex-direction': 'column', 'align-items': 'stretch', ...box('padding', '20px') },
+  'form-state': {},
+  'form-success': {},
+  'form-failure': {},
+  'form-field': { 'margin-top': '16px', 'margin-bottom': '16px' },
+  'form-label': { 'margin-bottom': '4px', 'font-weight': '700', display: 'flex' },
+  'form-input': { ...FORM_CONTROL_BASE, height: '35px', 'padding-left': '10px', 'padding-right': '10px' },
+  'form-textarea': { ...FORM_CONTROL_BASE, height: '100px', ...box('padding', '10px') },
+  'form-select': { ...FORM_CONTROL_BASE, appearance: 'none', 'padding-top': '8px', 'padding-bottom': '8px', 'padding-left': '10px', 'padding-right': '10px' },
+  'form-error': { color: 'red', 'padding-top': '4px', 'padding-bottom': '4px', display: 'none' },
+  'form-options': { display: 'flex', 'flex-direction': 'column', 'row-gap': '10px', 'margin-top': '6px' },
+  'form-option': { display: 'flex', 'flex-direction': 'row', 'align-items': 'center' },
+  'form-check': { ...box('margin', '0'), display: 'none' },
+  'form-radio-mark': { ...box('border', '1px solid #333', side => `border-${side}`), 'border-radius': '50%', 'flex-shrink': '0', width: '14px', height: '14px' },
+  'form-checkbox-mark': { ...box('border', '1px solid #333', side => `border-${side}`), 'border-radius': '3px', 'flex-shrink': '0', width: '14px', height: '14px' },
+  'form-option-text': { 'vertical-align': 'top', 'margin-left': '5px', display: 'inline-flex', position: 'relative' },
+  'form-submit': { cursor: 'pointer', 'vertical-align': 'top', color: '#fff', 'background-color': 'transparent', 'background-image': 'linear-gradient(#2bbbdc, #2bbbdc)',
+    ...box('border', 'none', side => `border-${side}-style`), 'border-radius': '3px', display: 'flex', 'justify-content': 'center', 'align-items': 'center', 'margin-top': '24px',
+    'padding-top': '9px', 'padding-bottom': '9px', 'padding-left': '18px', 'padding-right': '18px', 'text-decoration-line': 'none', position: 'relative' },
+  'form-submit-text': {}
 };
 const NORMALIZER_CONTAINER_TAGS = new Set(['div', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside', 'ul', 'ol', 'li']);
 const BLOCK_TEXT_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', ...NORMALIZER_CONTAINER_TAGS]);
@@ -89,6 +124,22 @@ function directText(node) {
 function describe(node) {
   const cls = classList(node)[0];
   return `<${node.tagName}${cls ? ` class="${cls}"` : ''}>`;
+}
+
+// A form drawn with plain blocks (a div styled as a field, a "submit" link)
+// would import as dead layers: Taptop builds its Form widget only from a real
+// <form>. Class names that name form parts outside any form are reported.
+const FORM_PART_NAME = /(^|[-_])(form|input|textarea|select|dropdown|checkbox|radio|text-?field|placeholder)([-_]|$)/i;
+function reportFormLookalikes(document, report) {
+  const found = new Set();
+  (function visit(node, inForm) {
+    const here = inForm || node.tagName === 'form' || /^form(-|$)/.test(attr(node, 'data-taptop-kind') || '');
+    if (!here && node.tagName && !['input', 'textarea', 'select', 'option'].includes(node.tagName)) {
+      for (const name of classList(node)) if (!name.startsWith('kit-') && FORM_PART_NAME.test(name)) found.add(name);
+    }
+    for (const child of children(node)) visit(child, here);
+  })(document, false);
+  if (found.size) report.add('warning', 'FORM_LOOKALIKE', 'write a <form>', 'Elements named like form parts sit outside any <form>: a form drawn with blocks imports as dead layers. Write it as a <form> with real fields and one submit button, so Taptop gets its native Form widget; rename the classes if it is not a form.', [...found].slice(0, 5).join(', '));
 }
 
 // Generated behavior roots are named `<prefix>_<letters>_<source index>`. The
@@ -407,6 +458,10 @@ function expandDeclaration(prop, value) {
     const [row, column = row] = splitTopLevel(value);
     return { 'row-gap': row, 'column-gap': column };
   }
+  if (prop === 'place-content') {
+    const [align, justify = align] = splitTopLevel(value);
+    return { 'align-content': align, 'justify-content': justify };
+  }
   if (prop === 'place-items') {
     const [align, justify = align] = splitTopLevel(value);
     return { 'align-items': align, 'justify-items': justify };
@@ -577,6 +632,9 @@ function splitPictureSources(document, cssText, report) {
         const clone = { nodeName: 'img', tagName: 'img', namespaceURI: image.namespaceURI, parentNode: picture, childNodes: [],
           attrs: imageAttrs.map(item => ({ ...item })), __sourceIndex: image.__sourceIndex };
         setAttr(clone, 'src', candidate.source.src);
+        // The browser sizes every variant by the <source>'s own attributes, else by the <img>'s.
+        const sized = attr(candidate.source.node, 'width') || attr(candidate.source.node, 'height') ? candidate.source.node : image;
+        clone.__sizeHint = { width: attr(sized, 'width'), height: attr(sized, 'height') };
         candidate.node = clone;
       }
       setAttr(candidate.node, 'class', [...classList(candidate.node), candidate.name].join(' '));
@@ -610,7 +668,8 @@ function blockRemoteImages(document, report) {
 // Taptop: its base rule takes the state's final values instead.
 const REVEAL_STATE = /^(?:is-)?(?:visible|shown|show|in-?view|revealed|animated|appeared|aos-animate|loaded)$/;
 const REVEAL_PROPS = new Set(['opacity', 'transform', 'translate', 'scale', 'visibility', 'filter', 'clip-path']);
-function applyRevealStates(ast, document, report) {
+function applyRevealStates(ast, document, report, shownByScript = () => false) {
+  const revealStates = [];
   const used = new Set();
   walk(document, node => { for (const name of classList(node)) used.add(name); });
   const base = new Map();
@@ -628,14 +687,26 @@ function applyRevealStates(ast, document, report) {
     const state = rule.nodes.filter(node => node.type === 'decl' && REVEAL_PROPS.has(node.prop));
     const hidden = (base.get(target) || []).filter(baseRule => baseRule.nodes.some(node => node.type === 'decl' && node.prop === 'opacity' && parseFloat(node.value) === 0));
     if (!state.length || !hidden.length) return;
+    if (shownByScript(match[1], match[2])) {
+      report.add('warning', 'CUSTOM_CODE_SHOWS_HIDDEN', 'kept', 'This element starts with opacity: 0 and only the page script shows it. Right for a pop-up; a block that appears on scroll would stay invisible in the editor: take the class out of the script, Bridge plays the reveal itself.', rule.selector.trim());
+      return;
+    }
+    // The hidden start values play the animation on the published page only:
+    // a generated reveal script adds `toolkit-reveal-on` to <html> and the
+    // state class as the element scrolls in (REVEAL_DECLARED).
+    const start = [];
     for (const baseRule of hidden) for (const decl of state) {
-      baseRule.walkDecls(decl.prop, old => old.remove());
+      baseRule.walkDecls(decl.prop, old => { start.push([old.prop, old.value]); old.remove(); });
       baseRule.append(decl.clone());
     }
+    const combinator = /\s*>\s*\./.test(rule.selector) ? ' > ' : ' ';
+    const waiting = `html.toolkit-reveal-on .${match[1]}:not(.${match[2]})${match[3] ? `${combinator}.${match[3]}` : ''}`;
     rule.remove();
     applied.push(rule.selector.trim());
+    revealStates.push({ targetClass: match[1], stateClass: match[2], waiting, start });
   });
-  if (applied.length) report.add('info', 'REVEAL_STATE_APPLIED', `${applied.length} reveal state(s) shown`, 'The element was hidden until a dropped script added a state class; it now shows the final state.', applied.slice(0, 5).join(', '));
+  if (applied.length) report.add('info', 'REVEAL_STATE_APPLIED', `${applied.length} reveal state(s) shown`, 'The element was hidden until a dropped script added a state class; its class now holds the final state (visible in the editor), and a generated reveal Embed plays the animation on the published page.', applied.slice(0, 5).join(', '));
+  return revealStates;
 }
 
 // Source JavaScript is never copied. It is reported once, so the user knows
@@ -643,10 +714,11 @@ function applyRevealStates(ast, document, report) {
 function dropScripts(document, report) {
   const scripts = [];
   walk(document, node => { if (node.tagName === 'script') scripts.push(node); });
-  if (!scripts.length) return;
+  if (!scripts.length) return 0;
   const sources = scripts.map(node => attr(node, 'src') || 'inline');
   scripts.forEach(removeNode);
-  report.add('warning', 'SCRIPT_DROPPED', `${scripts.length} script(s) removed`, 'Source JavaScript is not transferred. Interactive parts it drove must come from a Bridge behavior (accordion, menu) or stay UNSUPPORTED.', [...new Set(sources)].slice(0, 5).join(', '));
+  report.add('warning', 'SCRIPT_DROPPED', `${scripts.length} script(s) removed`, 'Source JavaScript is not transferred. Interactive parts it drove must come from a Bridge behavior (accordion, tabs, menu, compare, Swiper, scroll reveal); write everything else yourself as a page script in the intake customCode.', [...new Set(sources)].slice(0, 5).join(', '));
+  return scripts.length;
 }
 
 // Tilda's published markup delegates a few presentational decisions to its
@@ -804,7 +876,8 @@ function markRichText(document, report) {
   const wrappers = [];
   const isTextTag = node => node.tagName && !NORMALIZER_CONTAINER_TAGS.has(node.tagName) && !['a', 'button', 'img', 'svg', 'html', 'body', 'head'].includes(node.tagName);
   const visit = node => {
-    if (node.tagName === 'svg' || isRichText(node)) return;
+    if (node.tagName === 'svg' || isRichText(node) || FORM_LEAF_KINDS.has(attr(node, 'data-taptop-kind'))) return;
+    if (isFormKind(node)) { for (const child of children(node)) visit(child); return; }
     if (NORMALIZER_CONTAINER_TAGS.has(node.tagName) && children(node).some(child => child.tagName === 'br')) {
       const inner = [];
       walk(node, element => { if (element !== node) inner.push(element); });
@@ -882,7 +955,7 @@ function renameReservedClasses(document, cssText, rootSelector, report) {
 
 // ---------- main ----------
 
-async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelector, componentKey = 'page', paths = {}, sliders = [] }) {
+async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelector, componentKey = 'page', paths = {}, sliders = [], interactions, requireInteractions = false, customCode = [], kitClasses = [] }) {
   const { parse, serialize, serializeOuter } = await import('parse5');
   const report = createReport();
   const files = {
@@ -917,10 +990,12 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   ({ cssText, rootSelector } = renameReservedClasses(document, cssText, rootSelector, report));
   let idClasses;
   ({ cssText, idClasses } = idSelectorsToClasses(document, cssText, report));
+  ({ cssText } = prepareForms(document, cssText, report));
+  reportFormLookalikes(document, report);
   wrapTextRunsInFlexContainers(document, cssText, report);
   markRichText(document, report);
   walk(document, node => {
-    if (node.tagName !== 'button' || !children(node).length || directText(node)) return;
+    if (node.tagName !== 'button' || !children(node).length || directText(node) || attr(node, 'data-taptop-kind')) return;
     setAttr(node, 'data-taptop-kind', 'container');
     report.count('warning', 'NESTED_BUTTON_AS_CONTAINER', 'editable container', 'A button wrapping visual layers became a container so its children remain editable. Its click and keyboard action needs a declared behavior adapter.', describe(node));
   });
@@ -966,8 +1041,8 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
 
   for (const node of elements) {
     node.childNodes = (node.childNodes || []).filter(child => child.nodeName !== '#comment');
-    if (BLOCKED_TAGS.has(node.tagName)) {
-      report.add('error', 'UNSUPPORTED_TAG', 'blocked', `<${node.tagName}> has no editable Taptop equivalent yet.`, describe(node));
+    if (BLOCKED_TAGS.has(node.tagName) && !isFormKind(node)) {
+      report.add('error', 'UNSUPPORTED_TAG', 'blocked', `<${node.tagName}> has no editable Taptop layer. Leave an ordinary element with a class in its place and create <${node.tagName}> there with a page script (intake customCode).`, describe(node));
     }
     if (!classList(node).length) {
       const parentClass = classList(node.parentNode || {})[0] || 'node';
@@ -975,7 +1050,7 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
       report.count('info', 'CLASS_GENERATED', 'class added', 'Every Taptop layer needs a class; elements without one got a class derived from their parent.', `${parentClass}__${node.tagName}`);
     }
     // A link with text and nested elements would lose the elements (the compiler builds a text link).
-    if (directText(node) && children(node).length && !isRichText(node)) {
+    if (directText(node) && children(node).length && !isLeafLayer(node)) {
       report.add('error', 'MIXED_CONTENT', 'blocked', 'Text mixed with nested elements is not yet converted; split it into separate text blocks.', describe(node));
     }
     const original = originalAttributes.get(node);
@@ -990,7 +1065,7 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
       inlineRules.push({ selector: `.${generated}`, css: original.style });
       report.count('info', 'INLINE_STYLE_TO_CLASS', 'moved to class', 'Inline styles cannot be imported; they became a dedicated class.', generated);
     }
-    const keep = new Set(['class', 'data-taptop-key', 'data-taptop-kind', ...(KEEP_ATTRIBUTES[node.tagName] || [])]);
+    const keep = new Set(['class', 'data-taptop-key', 'data-taptop-kind', 'data-taptop-form', ...(isFormKind(node) ? KEEP_ATTRIBUTES[node.tagName] || [] : KEEP_ATTRIBUTES[node.tagName] && !['input', 'textarea', 'select', 'option'].includes(node.tagName) ? KEEP_ATTRIBUTES[node.tagName] : [])]);
     // The SVG markup itself (viewBox, size, fill, xmlns …) is the icon's content.
     if (node.tagName === 'svg') for (const item of node.attrs) if (!/^(id|role|tabindex|style|aria-.*|data-.*)$/.test(item.name)) keep.add(item.name);
     node.attrs = node.attrs.filter(item => {
@@ -1007,6 +1082,54 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     const href = attr(node, 'href');
     if (node.tagName === 'a' && href?.startsWith('#') && elementIds.has(href.slice(1))) {
       report.add('warning', 'ANCHOR_TARGET_REMOVED', 'link kept, target id removed', `The link to ${href} needs its target block to get an anchor id in Taptop after import.`, describe(node));
+    }
+  }
+
+  // ----- SVG Icon paint -----
+  // Taptop's base stylesheet repaints every painted part of an SVG Icon:
+  // `.svg-icon [fill]:not([fill="none"])` and `.svg-icon [stroke-width],
+  // .svg-icon [stroke]:not([stroke="none"])` get `currentcolor` (published page
+  // read 2026-12-02), so a multicolour icon came out in the layer's text colour.
+  // The source colours come back through Embed rules on a per-icon class.
+  const svgPaintBlocks = [];
+  {
+    const taken = new Set();
+    walk(document, node => { for (const name of classList(node)) taken.add(name); });
+    const paintClasses = new Map();
+    const get = (node, name) => { const value = attr(node, name); return value == null ? undefined : String(value).trim(); };
+    const keeps = value => /^currentcolor$/i.test(value);
+    for (const svg of elements.filter(node => node.tagName === 'svg')) {
+      const parts = [];
+      const visit = (node, path, inherited) => {
+        const resolve = (value, from) => (value === undefined ? undefined : (/^inherit$/i.test(value) ? from : value));
+        const fill = resolve(get(node, 'fill'), inherited.fill);
+        const stroke = resolve(get(node, 'stroke'), inherited.stroke);
+        const next = { fill: fill ?? inherited.fill, stroke: stroke ?? inherited.stroke };
+        const declarations = [];
+        if (get(node, 'fill') !== undefined && !/^none$/i.test(get(node, 'fill')) && !keeps(next.fill)) declarations.push(['fill', next.fill]);
+        const strokeForced = (get(node, 'stroke') !== undefined && !/^none$/i.test(get(node, 'stroke'))) || get(node, 'stroke-width') !== undefined;
+        if (strokeForced && !keeps(next.stroke)) declarations.push(['stroke', next.stroke]);
+        if (declarations.length) parts.push({ path, declarations });
+        children(node).forEach((child, index) => visit(child, [...path, index + 1], next));
+      };
+      visit(svg, [], { fill: '#000', stroke: 'none' });
+      if (!parts.length) continue;
+      const first = classList(svg)[0];
+      const signature = `${first}|${JSON.stringify(parts)}`;
+      if (!paintClasses.has(signature)) {
+        let name = `${first}--paint`;
+        const letters = index => (index < 25 ? '' : letters(Math.floor(index / 25) - 1)) + String.fromCharCode(98 + (index % 25));
+        for (let index = 0; taken.has(name); index += 1) name = `${first}--paint-${letters(index)}`;
+        taken.add(name);
+        paintClasses.set(signature, name);
+        for (const { path, declarations } of parts) {
+          const tail = path.map(index => ` > :nth-child(${index})`).join('');
+          const body = declarations.map(([prop, value]) => `${prop}: ${value} !important;`).join(' ');
+          svgPaintBlocks.push({ media: null, text: `.${name} > svg${tail}, svg.${name}${tail} { ${body} }` });
+        }
+        report.count('info', 'SVG_PAINT_TO_EMBED', 'colours kept', 'Taptop paints every fill and stroke inside an SVG Icon with the layer text colour; the source colours are kept by Embed rules on a per-icon class (they also apply in the editor canvas).', `.${name}`);
+      }
+      setAttr(svg, 'class', [...classList(svg), paintClasses.get(signature)].join(' '));
     }
   }
 
@@ -1134,8 +1257,25 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
       report.add('info', 'BEHAVIOR_DECLARED', 'tabs embed', `Tabs "${config.rootClass}": ${triggers.length} triggers and panels stay editable layers; a generated embed switches them.`, describe(node));
       continue;
     }
+    if (marker === 'compare') {
+      // Before/after: the top layer (class ending in "before") is clipped at the
+      // handle (class ending in handle/divider/knob/thumb); both stay editable.
+      const descendants = [];
+      walk(node, element => { if (element !== node) descendants.push(element); });
+      const byClass = pattern => descendants.find(element => classList(element).some(name => pattern.test(name)));
+      const before = byClass(/(?:^|[_-])before$/);
+      const handle = byClass(/(?:^|[_-])(?:handle|divider|knob|thumb)$/);
+      if (!before || !handle || before === handle) {
+        report.add('error', 'BEHAVIOR_STRUCTURE', 'blocked', 'The before/after comparison needs a top layer with a class ending in "before" and a handle with a class ending in "handle", "divider", "knob" or "thumb".', describe(node));
+        continue;
+      }
+      const config = { rootClass: classList(node)[0], beforeClass: classList(before).find(name => /(?:^|[_-])before$/.test(name)), handleClass: classList(handle).find(name => /(?:^|[_-])(?:handle|divider|knob|thumb)$/.test(name)) };
+      behaviors.push({ key: `compare/${keyOf(node)}`, adapter: 'taptop/embed-compare-v1', nodeKeys: [node, before, handle].map(keyOf), config });
+      report.add('info', 'BEHAVIOR_DECLARED', 'compare embed', `Before/after "${config.rootClass}": dragging moves ".${config.handleClass}" and clips ".${config.beforeClass}"; the source start state stays in the page CSS.`, describe(node));
+      continue;
+    }
     if (marker !== 'accordion') {
-      report.add('error', 'BEHAVIOR_UNSUPPORTED', 'blocked', `Behavior "${marker}" has no adapter yet; accordion, menu and tabs are supported.`, describe(node));
+      report.add('error', 'BEHAVIOR_UNSUPPORTED', 'blocked', `Behavior "${marker}" has no ready adapter; accordion, menu, tabs and compare have one. Remove the attribute and write the behavior as a page script (intake customCode).`, describe(node));
       continue;
     }
     const roleOf = element => originalAttributes.get(element)?.role;
@@ -1204,7 +1344,113 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     report.add('error', 'CSS_PARSE_ERROR', 'blocked', `The CSS cannot be parsed: ${error.reason || error.message}${error.line ? ` (line ${error.line} of the combined CSS)` : ''}.`, '');
     ast = postcss.parse('');
   }
-  applyRevealStates(ast, document, report);
+  // What the page scripts give to elements and create (intake customCode).
+  const scriptText = (customCode || []).map(item => item.code || '').join('\n');
+  const scripted = analyseScript(scriptText);
+  const scriptMentions = name => new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(`${scriptText} ${(customCode || []).map(item => item.selector).join(' ')}`);
+  const revealStates = applyRevealStates(ast, document, report, (name, state) => scripted.states.has(state) && scriptMentions(name));
+  if (revealStates.length) {
+    const targets = [...new Map(revealStates.map(item => [`${item.targetClass}|${item.stateClass}`, { targetClass: item.targetClass, stateClass: item.stateClass }])).values()];
+    const nodes = elements.filter(node => targets.some(target => classList(node).includes(target.targetClass)));
+    if (nodes.length) {
+      behaviors.push({ key: 'animation/reveal', adapter: 'taptop/embed-reveal-v1', nodeKeys: nodes.map(keyOf), config: { mode: 'state', targets } });
+      report.add('info', 'REVEAL_DECLARED', 'reveal Embed', `${nodes.length} element(s) animate in on the published page: a generated script adds ${targets.map(target => `.${target.stateClass}`).join(', ')} as they scroll into view (not with reduced motion).`, targets.map(target => `.${target.targetClass}`).join(', '));
+    }
+  }
+  // ----- Page scripts (intake customCode) -----
+  // What has no ready behavior (a filter, a calculator, GSAP, a map) runs as a
+  // script written for this page. It finds layers by class: ids and data-*
+  // attributes do not reach Taptop.
+  const customNames = new Set([...elements, ...innerElements].flatMap(classList));
+  const ownedByBehavior = new Set(behaviors.flatMap(behavior => behavior.nodeKeys));
+  const finalName = name => [name, `u-${name}`, counterSafeClass(name)].find(value => customNames.has(value));
+  for (const item of customCode || []) {
+    const label = `${item.script} (${item.what})`;
+    const rootName = finalName(String(item.selector).slice(1));
+    const roots = elements.filter(node => rootName && classList(node).includes(rootName));
+    if (!roots.length) { report.add('error', 'CUSTOM_CODE_UNMATCHED', 'blocked', `No element of the page has the class ${item.selector} this script is for.`, label); continue; }
+    const problems = customCodeProblems(item);
+    const code = String(item.code || '');
+    const used = analyseScript(code);
+    const missing = new Set();
+    const unknown = new Set();
+    // The normalizer renamed the class on the page, so the script must use the new name.
+    const renamed = name => !customNames.has(name) && finalName(name);
+    for (const search of used.searches) {
+      const parts = selectorParts(search);
+      for (const name of parts.classes) {
+        if (customNames.has(name)) continue;
+        if (renamed(name)) missing.add(`.${name} (now .${renamed(name)})`);
+        else if (used.given.has(name) || /^(is|has)-/.test(name)) continue;
+        // Taptop's own layers and elements a library creates are not in the source.
+        else (item.libraries?.length || RESERVED_CLASS_NAMES.has(name) ? unknown : missing).add(`.${name}`);
+      }
+      if (parts.ids.length && !used.setsId) problems.push(`#${parts.ids[0]}: ids do not reach Taptop, find the element by a class`);
+      const data = parts.attributes.find(name => name.startsWith('data-'));
+      if (data && !used.setsData) problems.push(`[${data}]: data attributes do not reach Taptop, use a modifier class`);
+      const tag = parts.tags.find(name => TAGS_WITHOUT_LAYER.has(name) && !used.tags.has(name) && !innerElements.some(node => node.tagName === name));
+      if (tag) problems.push(`"${search.text}": Taptop does not keep the tag <${tag}>, find the element by a class`);
+    }
+    for (const name of used.mentions) if (renamed(name)) missing.add(`.${name} (now .${renamed(name)})`);
+    for (const name of new Set([...used.given, ...used.read])) {
+      if (renamed(name)) missing.add(`${name} (now ${renamed(name)})`);
+      else if (RESERVED_CLASS_NAMES.has(name) && !customNames.has(name)) problems.push(`Taptop styles the class ${name} itself; use another name in the script and the CSS, for example is-on`);
+    }
+    if (problems.length) { report.add('error', 'CUSTOM_CODE_INVALID', 'blocked', `${[...new Set(problems)].join('; ')}.`, label); continue; }
+    if (missing.size) { report.add('error', 'CUSTOM_CODE_UNMATCHED', 'blocked', `The script uses classes the page does not have: ${[...missing].join(', ')}.`, label); continue; }
+    for (const name of used.lookups) if (!customNames.has(name) && !renamed(name) && !used.given.has(name)) unknown.add(`.${name}`);
+    if (unknown.size) report.add('warning', 'CUSTOM_CODE_CLASS_UNKNOWN', 'kept', `The page has no ${[...unknown].join(', ')}. Fine when a library or Taptop creates them; otherwise correct the class. Check the block on the live page.`, label);
+    const fileName = item.script.split('/').pop().replace(/\.js$/, '');
+    // A name in another alphabet would vanish from the key.
+    const suffix = /[^\x20-\x7e]/.test(fileName) ? `-${crypto.createHash('sha256').update(fileName).digest('hex').slice(0, 8)}` : '';
+    const id = `${rootName}-${fileName}${suffix}`.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '');
+    if (behaviors.some(behavior => behavior.key === `custom/${id}`)) { report.add('error', 'CUSTOM_CODE_INVALID', 'blocked', 'Two scripts for one class have the same file name.', label); continue; }
+    // A layer belongs to one behavior; when the root already has one (it also
+    // appears on scroll), a layer inside or around it stands for the script.
+    const near = roots.flatMap(node => {
+      const list = [node];
+      walk(node, inner => { if (inner !== node && elements.includes(inner)) list.push(inner); });
+      for (let up = node.parentNode; up && elements.includes(up); up = up.parentNode) list.push(up);
+      return list;
+    });
+    const free = near.find(node => !ownedByBehavior.has(keyOf(node)));
+    if (!free) { report.add('error', 'CUSTOM_CODE_INVALID', 'blocked', 'Every layer around this element already belongs to another behavior; wrap it in one more element with the class of the script.', label); continue; }
+    ownedByBehavior.add(keyOf(free));
+    behaviors.push({ key: `custom/${id}`, adapter: 'taptop/embed-custom-v1', nodeKeys: [keyOf(free)], config: { id, rootClass: rootName, code, libraries: item.libraries || [] } });
+    report.add('info', 'CUSTOM_CODE_DECLARED', 'custom Embed', `${roots.length} element(s) .${rootName} run this script on the published page.`, label);
+  }
+  // ----- Interaction inventory (intake ai.interactions) -----
+  // Every interactive piece of a design prototype must reach Taptop as a
+  // generated behavior or a page script; a slider silently flattened
+  // into a picture is a lost feature (a live import, 2026-12-02).
+  const INTERACTION_ADAPTERS = { accordion: 'taptop/embed-accordion-v1', tabs: 'taptop/embed-tabs-v1', menu: 'taptop/embed-menu-v1', compare: 'taptop/embed-compare-v1', swiper: 'taptop/embed-slider-v1', reveal: 'taptop/embed-reveal-v1', custom: 'taptop/embed-custom-v1' };
+  if (Array.isArray(interactions)) {
+    const byKey = new Map(elements.map(node => [keyOf(node), node]));
+    const within = (inner, outer) => { for (let up = inner; up; up = up.parentNode) if (up === outer) return true; return false; };
+    for (const item of interactions) {
+      const name = String(item?.selector || '').replace(/^\./, '');
+      const nodes = elements.filter(node => classList(node).some(value => value === name || value === `u-${name}`));
+      const label = `${item?.selector} (${item?.what})`;
+      if (item?.behavior === 'unsupported') {
+        report.add('warning', 'INTERACTION_UNSUPPORTED', 'not transferred', 'Declared in ai.interactions as unsupported. Only what a page script cannot do belongs here (receiving files, payment, a database, sign-in); write everything else as custom code (intake customCode).', label);
+        continue;
+      }
+      if (!nodes.length) { report.add('error', 'INTERACTION_UNMATCHED', 'blocked', 'No element of the page has this class: the interactive piece is missing from the import version.', label); continue; }
+      if (item?.behavior === 'form') {
+        if (!nodes.some(node => { for (let up = node; up?.tagName; up = up.parentNode) if (attr(up, 'data-taptop-kind') === 'form') return true; let inner = false; walk(node, element => { if (attr(element, 'data-taptop-kind') === 'form') inner = true; }); return inner; })) {
+          report.add('error', 'INTERACTION_NOT_COVERED', 'blocked', 'The page has the element but no native form covers it: write it as a <form> with fields and a submit button.', label);
+        }
+        continue;
+      }
+      const adapter = INTERACTION_ADAPTERS[item?.behavior];
+      const keyed = behaviors.filter(behavior => behavior.adapter === adapter).flatMap(behavior => behavior.nodeKeys.map(key => byKey.get(key)).filter(Boolean));
+      if (!nodes.some(node => keyed.some(other => within(node, other) || within(other, node)))) {
+        report.add('error', 'INTERACTION_NOT_COVERED', 'blocked', `The page has the element but no generated ${item?.behavior} behavior covers it: ${item?.behavior === 'custom' ? 'add its script to the intake customCode' : 'write it with the Bridge markup for that behavior'} instead of a static look-alike.`, label);
+      }
+    }
+  } else if (requireInteractions) {
+    report.add('error', 'AI_INTERACTIONS_UNDECLARED', 'blocked', 'The design prototype or the page has JavaScript: list every interactive piece in the intake ai.interactions (selector, what, behavior) so the build can check that none is lost.', '');
+  }
   const variables = new Map();
   ast.walkRules(rule => {
     if (rule.parent.type !== 'root') return;
@@ -1360,11 +1606,101 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   const stateRules = new Map(MEDIA_ORDER.map(media => [media, new Map()]));
   const lowered = [];
   const embedBlocks = [];
+  // Rules a page script works with go to the embed: of classes it gives and
+  // takes (as a class, the start state would be pinned to the element and lose
+  // to rules with a later name) and of elements it creates, which the source
+  // does not have and whose rules look unused. scriptRuleBlocks() writes them.
+  const scriptRules = [];
+  const sourceRules = [];
+  // A library's own classes start with its name (.leaflet-popup).
+  const libraryLinks = (customCode || []).flatMap(item => item.libraries || []).join(' ').toLowerCase();
+  const isLibraryClass = name => { const prefix = name.split(/[-_]/)[0].toLowerCase(); return prefix !== name && prefix.length > 2 && libraryLinks.includes(prefix); };
+  const isScriptClass = name => scriptText && !htmlClasses.has(name) && !innerClasses.has(name) && (isLibraryClass(name) || new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(scriptText));
+  const isScriptRule = selector => {
+    if (!scriptText) return false;
+    const { classes, tags } = selectorParts({ text: selector });
+    // A class of the UI kit stays a class: the site has it with these rules.
+    const kitOwned = /^\.[\w-]+(?::{1,2}[\w-]+)*$/.test(selector) && kitClasses.includes(classes[0]);
+    return (!kitOwned && classes.some(name => scripted.states.has(name) || isScriptClass(name))) || (tags.some(name => scripted.tags.has(name)) && !reachesPage(selector));
+  };
   const embedRule = (selector, declarations, mediaParams) => {
     const body = declarations.map(([prop, value]) => `${prop}: ${value};`).join(' ');
     if (!body) return;
     embedBlocks.push({ media: mediaParams || null, text: `${selector} { ${body} }` });
   };
+
+  // The embed loads after the native classes, so a script's rule would also beat
+  // the rules that override it in the source: a later one (often of a phone) or a
+  // heavier one. Each is repeated for the elements in that state, in source order.
+  function scriptRuleBlocks() {
+    if (!scriptRules.length) return;
+    const isState = name => STATE_CLASS.test(name) || scripted.states.has(name) || isScriptClass(name);
+    const roots = new Set((customCode || []).map(item => String(item.selector).slice(1)));
+    const wide = /\bdocument\s*\.\s*(?:querySelector|getElements)/.test(scriptText);
+    const inScope = node => { if (wide) return true; for (let up = node; up; up = up.parentNode) if (classList(up).some(name => roots.has(name) || roots.has(name.replace(/^u-/, '')))) return true; return false; };
+    const weigh = steps => { const [ids, classes, tags] = specificity(steps, { idClasses }); return ids * 1e4 + classes * 1e2 + tags; };
+    const related = (a, b) => a === b || a.startsWith(`${b}-`) || b.startsWith(`${a}-`);
+    const text = ({ value, important }) => `${value}${important ? ' !important' : ''}`;
+    // Matching on the source page costs a walk over it; every selector is matched once.
+    const known = new Map();
+    const read = selector => {
+      if (!known.has(selector)) {
+        const steps = parseSelector(selector);
+        const last = steps?.at(-1).compound;
+        const plain = steps && !last.pseudos.some(pseudo => !STRUCTURAL.has(pseudo.name));
+        known.set(selector, steps && { steps, weight: weigh(steps), pseudoElement: last.pseudoElement, nodes: plain && new Set(selectMatching(steps.map((step, index) => (index === steps.length - 1 ? { ...step, compound: { ...last, pseudoElement: null } } : step)), selectorCandidates, sourceDom) || []) });
+      }
+      return known.get(selector);
+    };
+    const classOf = selector => {
+      const name = /^(\.[\w-]+)(?:::?[\w-]+)?$/.exec(selector)?.[1];
+      if (name) return name;
+      const target = lowerSelector(selector);
+      return target && [target.className, target.innerClass].filter(Boolean).map(item => `.${item}`).join(', ');
+    };
+    const out = [];
+    for (const rule of scriptRules) {
+      const selector = tagsToLayers(rule.selector);
+      const own = read(rule.selector);
+      out.push({ selector, media: rule.media, weight: own?.weight || 0, position: rule.position, declarations: rule.declarations });
+      if (!own) continue;
+      const targets = selectMatching(own.steps.map(({ combinator, compound }) => ({ combinator, compound: { ...compound, classes: compound.classes.filter(name => !isState(name)), pseudos: compound.pseudos.filter(pseudo => STRUCTURAL.has(pseudo.name)), pseudoElement: null } })), selectorCandidates, sourceDom) || [];
+      const possible = new Set(targets.filter(inScope));
+      sourceRules.forEach((other, position) => {
+        if (position === rule.position || isScriptRule(other.selector)) return;
+        const declarations = other.declarations.filter(decl => rule.declarations.some(mine => related(mine.prop, decl.prop) && (!mine.important || decl.important)));
+        if (!declarations.length) return;
+        const their = read(other.selector);
+        if (!their?.nodes || their.pseudoElement !== own.pseudoElement) return;
+        const wins = their.weight > own.weight || (their.weight === own.weight && position > rule.position);
+        const winning = declarations.filter(decl => wins || (decl.important && !rule.declarations.some(mine => mine.important && related(mine.prop, decl.prop))));
+        if (!winning.length || ![...their.nodes].some(node => possible.has(node))) return;
+        const className = classOf(other.selector);
+        if (!className) return;
+        const [, head, tail] = /^(.*?)(::?(?:before|after|first-letter|first-line|placeholder|marker|selection))?$/s.exec(selector);
+        out.push({ selector: `${head}:where(${className})${tail || ''}`, media: other.media, weight: their.weight, position, declarations: winning });
+      });
+    }
+    out.sort((a, b) => a.weight - b.weight || a.position - b.position);
+    const seen = new Set();
+    for (const item of out) {
+      const key = JSON.stringify([item.selector, item.media, item.position, item.declarations]);
+      if (!seen.has(key)) embedRule(item.selector, item.declarations.map(decl => [decl.prop, text(decl)]), item.media);
+      seen.add(key);
+    }
+  }
+
+  // Taptop keeps no source tags (a <p> layer is a <div>): a tag in a script's
+  // rule also gets a class put on the layers of that tag.
+  function tagsToLayers(selector) {
+    return selector.replace(/(^|[\s>+~])([a-z][a-z0-9]*)(?![\w-]*\()(?=$|[\s>+~.:[#])/g, (all, before, tag) => {
+      const nodes = TAGS_WITHOUT_LAYER.has(tag) ? elements.filter(node => node.tagName === tag) : [];
+      if (!nodes.length) return all;
+      const name = `u-bridge-tag-${tag}`;
+      for (const node of nodes) if (!classList(node).includes(name)) setAttr(node, 'class', [...classList(node), name].join(' '));
+      return `${before}:is(${tag}, .${name})`;
+    });
+  }
 
   function cleanDeclarations(rule, context) {
     const result = [];
@@ -1442,7 +1778,13 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
         value = name;
       }
       const expanded = expandDeclaration(decl.prop, value);
-      if (expanded) for (const [prop, longhand] of Object.entries(expanded)) result.push({ prop, value: longhand });
+      if (expanded) for (const [prop, longhand] of Object.entries(expanded)) {
+        // `margin: 0 auto` centers too; its auto sides take the same Embed route.
+        if ((prop === 'margin-left' || prop === 'margin-right') && longhand === 'auto') {
+          report.count('info', 'MARGIN_AUTO_TO_EMBED', 'moved to embed', 'Taptop stores auto side margins as 0px; the Embed stylesheet preserves browser centering.', `${context} ${decl.prop}`);
+          result.push({ prop, value: longhand, embedOnly: true });
+        } else result.push({ prop, value: longhand });
+      }
       else result.push({ prop: decl.prop, value });
     });
     return result;
@@ -1472,12 +1814,17 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     if (embedOnly.length) embedRule(selector, embedOnly, null);
   }
 
+  const embeddedJustify = [];
   const embeddedOutsideBreakpoints = new Map();
   ast.each(node => {
     if (node.type === 'atrule' && node.name === 'media') {
       const media = mapMedia(node.params);
       if (!media) report.count('info', 'MEDIA_TO_EMBED', 'moved to embed', 'This media query is not a Taptop breakpoint (991/767/479 desktop-first); it applies on the published page through the embed stylesheet.', `@media ${node.params}`);
-      node.each(rule => { if (rule.type === 'rule') handleRule(rule, media, node.params); });
+      node.each(rule => {
+        if (rule.type !== 'rule') return;
+        if (!media) rule.walkDecls('justify-content', decl => { for (const selector of rule.selectors.filter(item => CLASS_SELECTOR.test(item))) embeddedJustify.push({ selector, justify: decl.value, mediaParams: node.params }); });
+        handleRule(rule, media, node.params);
+      });
     } else if (node.type === 'atrule') {
       report.count('info', 'AT_RULE_TO_EMBED', 'moved to embed', `@${node.name} cannot be stored in Taptop classes.`, `@${node.name} ${node.params}`);
       // A relative font file does not travel with the embed: the font renders in a fallback in Taptop.
@@ -1492,6 +1839,14 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   function handleRule(rule, media, mediaParams) {
     for (const rawSelector of rule.selectors) {
       const selector = rawSelector.trim();
+      if (scriptText) sourceRules.push({ selector, declarations: rule.nodes.filter(node => node.type === 'decl').map(({ prop, value, important }) => ({ prop, value, important })), media: media === 'screen' ? null : mediaParams });
+      if (isScriptRule(selector)) {
+        const declarations = rule.nodes.filter(node => node.type === 'decl');
+        scriptRules.push({ selector, declarations: declarations.map(({ prop, value, important }) => ({ prop, value, important })), media: media === 'screen' ? null : mediaParams, position: sourceRules.length - 1 });
+        if (declarations.some(decl => /url\(\s*["']?(?!data:|https?:|\/\/|["'])/i.test(decl.value))) report.count('warning', 'URL_TO_EMBED', 'moved to embed', 'Background images and other url() values are not imported into classes.', selector);
+        report.count('info', 'CUSTOM_CODE_STYLE_TO_EMBED', 'moved to embed', 'A page script gives this class or creates this element; the rule applies through the embed stylesheet.', selector);
+        continue;
+      }
       const declarations = cleanDeclarations(rule, selector);
       let portable = declarations.filter(item => !item.embedOnly);
       const embedOnly = declarations.filter(item => item.embedOnly).map(item => [item.prop, item.value]);
@@ -1674,6 +2029,15 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   // element's own class gets the browser value back (only at screen level,
   // only where no class of any element sharing that class sets the property).
   const kindOf = node => {
+    const formKind = attr(node, 'data-taptop-kind');
+    if (/^form(-|$)/.test(formKind || '')) {
+      if (formKind === 'form-option-copy') return 'form-option';
+      if (formKind === 'form-check-mark') {
+        const input = children(node.parentNode).find(child => child.tagName === 'input');
+        return (attr(input || node, 'type') || '').toLowerCase() === 'checkbox' ? 'form-checkbox-mark' : 'form-radio-mark';
+      }
+      return formKind;
+    }
     if (node.tagName === 'svg') return 'svg';
     if (isRichText(node)) return 'rich-text';
     if (attr(node, 'data-taptop-kind') === 'container') return 'container';
@@ -1696,11 +2060,20 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   }
   const resetClass = node => {
     const kind = kindOf(node);
-    return classList(node).find(name => kindsByClass.get(name)?.size === 1 && kindsByClass.get(name).has(kind)) || classList(node)[0];
+    const own = classList(node).filter(name => kindsByClass.get(name)?.size === 1 && kindsByClass.get(name).has(kind));
+    // A form part may carry a UI kit role (btn on the submit button): its resets
+    // go to the class the form pass gave it, the last one, so the role stays the kit's.
+    return (/^form/.test(kind) ? own[own.length - 1] : own[0]) || classList(node)[0];
   };
   const resets = new Map();
   const wantReset = (node, prop, value) => {
     if (setsAtScreen(node, prop)) return;
+    // The background and font shorthands stay whole in the CSS.
+    if ((/^background-/.test(prop) && setsAtScreen(node, 'background')) || (/^font-/.test(prop) && setsAtScreen(node, 'font'))) return;
+    // border-width / -style / -color stay whole too and cover every side
+    // (found 2026-12-08: a kit field got the browser's 2px inset border back).
+    const side = /^border-(?:top|right|bottom|left)-(width|style|color)$/.exec(prop);
+    if (side && setsAtScreen(node, `border-${side[1]}`)) return;
     const className = resetClass(node);
     const key = `${className}|${prop}`;
     if (!resets.has(key)) resets.set(key, { className, prop, values: new Set(), votes: [] });
@@ -1717,6 +2090,48 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     // Flex and grid items are blockified, so inline-flex already behaves as block there.
     if (kind === 'text' && !layoutParent(node)) wantReset(node, 'display', BLOCK_TEXT_TAGS.has(node.tagName) ? 'block' : KEEP);
     if (kind === 'image') { wantReset(node, 'width', 'auto'); wantReset(node, 'height', 'auto'); }
+    // Native form parts: undo the Taptop look the source never asked for.
+    if (kind === 'form') for (const side of ['top', 'right', 'bottom', 'left']) wantReset(node, `padding-${side}`, '0');
+    if (kind === 'form-field') { wantReset(node, 'margin-top', '0'); wantReset(node, 'margin-bottom', '0'); }
+    if (kind === 'form-label') {
+      wantReset(node, 'margin-bottom', '0');
+      wantReset(node, 'font-weight', ['strong', 'b', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(node.tagName) ? KEEP : '400');
+      if (!layoutParent(node)) wantReset(node, 'display', ['label', 'span', 'strong', 'b', 'em', 'small'].includes(node.tagName) ? 'inline' : 'block');
+    }
+    if (kind === 'form-input' || kind === 'form-textarea' || kind === 'form-select') {
+      wantReset(node, 'background-image', 'none');
+      wantReset(node, 'background-color', '#ffffff');
+      for (const side of ['top', 'right', 'bottom', 'left']) { wantReset(node, `border-${side}-width`, '2px'); wantReset(node, `border-${side}-style`, 'inset'); wantReset(node, `border-${side}-color`, '#767676'); }
+      wantReset(node, 'border-radius', '0');
+      wantReset(node, 'width', 'auto');
+      wantReset(node, 'height', 'auto');
+      wantReset(node, 'display', 'inline-block');
+      const padding = kind === 'form-select' ? '0' : '2px';
+      for (const side of kind === 'form-input' ? ['left', 'right'] : ['top', 'right', 'bottom', 'left']) wantReset(node, `padding-${side}`, padding);
+      if (kind === 'form-select') wantReset(node, 'appearance', 'auto');
+    }
+    if (kind === 'form-options') { wantReset(node, 'margin-top', '0'); wantReset(node, 'row-gap', '0'); wantReset(node, 'display', 'block'); wantReset(node, 'flex-direction', 'row'); }
+    if (kind === 'form-option-text') wantReset(node, 'margin-left', '0');
+    // A mark the source draws (a switch track, a dot) keeps only its own look:
+    // Taptop's 1px #333 border, radius and 14 px size are undone where unset
+    // (found 2026-12-10: a borderless switch track got a dark frame).
+    if (kind === 'form-checkbox-mark' || kind === 'form-radio-mark') {
+      for (const side of ['top', 'right', 'bottom', 'left']) { wantReset(node, `border-${side}-style`, 'none'); wantReset(node, `border-${side}-color`, 'currentcolor'); }
+      wantReset(node, 'border-radius', '0');
+      wantReset(node, 'flex-shrink', '1');
+      wantReset(node, 'width', 'auto');
+      wantReset(node, 'height', 'auto');
+    }
+    if (kind === 'form-submit') {
+      wantReset(node, 'background-image', 'none');
+      wantReset(node, 'background-color', '#efefef');
+      wantReset(node, 'color', '#000000');
+      wantReset(node, 'margin-top', '0');
+      wantReset(node, 'display', 'inline-flex');
+      // A flex button of the source starts its content; a plain one centers it like Taptop.
+      if (/flex$/.test(ownValue(node, 'display', 'screen') || '')) { wantReset(node, 'justify-content', 'flex-start'); wantReset(node, 'align-items', 'stretch'); }
+      for (const [side, value] of [['top', '1px'], ['bottom', '1px'], ['left', '6px'], ['right', '6px']]) wantReset(node, `padding-${side}`, value);
+    }
     // The SVG Icon layer is 32x32 by default and the svg fills it: keep the source size.
     if (kind === 'svg') {
       const size = name => { const value = String(originalAttributes.get(node)?.[name] || ''); return /^\d+(\.\d+)?(px)?$/.test(value) ? `${parseFloat(value)}px` : KEEP; };
@@ -1784,7 +2199,111 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   const previewCss = TAPTOP_PREVIEW_CSS + [...baseByKind].map(([kind, selectors]) =>
     `\n/* Taptop ${kind} base */\n:where(${[...selectors].join(', ')}) {\n${Object.entries(TAPTOP_BASE[kind]).map(([prop, value]) => `  ${prop}: ${value};`).join('\n')}\n}\n`).join('')
     // In Taptop the icon is a <span class="svg-icon"> wrapper whose <svg> fills it.
-    + (baseByKind.has('svg') ? `\n/* Taptop SVG Icon inner svg */\n:where(${[...baseByKind.get('svg')].map(selector => `svg${selector}`).join(', ')}) > * { pointer-events: none; }\n` : '');
+    + (baseByKind.has('svg') ? (() => {
+      const icons = `:where(${[...baseByKind.get('svg')].map(selector => `svg${selector}`).join(', ')})`;
+      const both = part => `${icons} ${part}, ${icons}${part}`;
+      // Taptop's base stylesheet paints every filled or stroked part with the text colour.
+      return `\n/* Taptop SVG Icon inner svg */\n${icons} > * { pointer-events: none; }\n${both('[fill]:not([fill="none"])')} { fill: currentcolor; }\n${both('[stroke-width]')}, ${both('[stroke]:not([stroke="none"])')} { stroke: currentcolor; }\n`;
+    })() : '')
+    // Taptop shows the success and error states only after sending and a field
+    // error only when the field is invalid (.form:not(.is-success) …, 0-3-0).
+    + (() => {
+      const hidden = ['form-success', 'form-failure', 'form-error'].flatMap(kind => [...(baseByKind.get(kind) || [])]);
+      return hidden.length ? `\n/* Taptop form states and field errors stay hidden */\n${hidden.join(', ')} { display: none !important; }\n` : '';
+    })();
+
+  // A generated class whose name spells its rules (u-bridge-align-center): every page
+  // and the UI kit give it the same rules, and the source's own classes stay as
+  // they are, so a shared role never differs between two artifacts.
+  const valueClassProps = new Map();
+  const valueClass = (node, wanted, rules) => {
+    const same = name => MEDIA_ORDER.every(media => JSON.stringify([...(classRules.get(media).get(`.${name}`) || [])]) === JSON.stringify(Object.entries(new Map(rules).get(media) || {})));
+    let name = wanted;
+    for (let code = 98; baseNames.has(name) && !same(name); code += 1) name = `${wanted}--${String.fromCharCode(code)}`;
+    baseNames.add(name);
+    for (const [media, decls] of rules) classRules.get(media).set(`.${name}`, new Map(Object.entries(decls)));
+    // Before every source rule, a narrower level after a wider one: without a
+    // position the wider value would count as the source winner on phones.
+    for (const [media, decls] of rules) for (const prop of Object.keys(decls)) declarationOrigin.set(`${media}|.${name}|${prop}`, { position: MEDIA_ORDER.indexOf(media) / 10 });
+    valueClassProps.set(name, new Set(rules.flatMap(([, decls]) => Object.keys(decls))));
+    setAttr(node, 'class', [...classList(node), name].join(' '));
+    return name;
+  };
+
+  // ----- Text alignment -----
+  // Taptop wraps the text of a text layer in span.text-block-wrap-div, which
+  // fills the layer, so justify-content of a flex text does not move it: the
+  // numbers of step badges stood left (live import by a partner, 2026-11).
+  // text-align says the same in both; a text-align of the source is kept at
+  // the widths where it applies.
+  const side = value => ({ center: 'center', 'space-around': 'center', 'space-evenly': 'center', start: 'left', 'flex-start': 'left', left: 'left', 'space-between': 'left', end: 'right', 'flex-end': 'right', right: 'right' })[String(value || '').replace(/^(?:safe|unsafe)\s+/, '')];
+  const inheritedAlign = (node, media) => {
+    for (let parent = node.parentNode; parent?.tagName; parent = parent.parentNode) {
+      const value = ownValue(parent, 'text-align', media);
+      if (value !== undefined && value !== 'inherit') return { start: 'left', end: 'right' }[value] || value;
+    }
+    return 'left';
+  };
+  // Where the source puts one line of this text; undefined when that is left to text-align.
+  const justifiedSide = (node, media) => {
+    const display = ownValue(node, 'display', media) || '';
+    const justify = side(ownValue(node, 'justify-content', media));
+    if (/flex$/.test(display)) {
+      const direction = ownValue(node, 'flex-direction', media) || 'row';
+      if (/^column/.test(direction)) return side(ownValue(node, 'align-items', media));
+      // Mirrored rows: flex-start is the right edge there, left and right stay physical.
+      if (direction !== 'row-reverse' || justify === 'center' || /^(left|right)$/.test(ownValue(node, 'justify-content', media) || '')) return justify;
+      return justify === 'right' ? 'left' : 'right';
+    }
+    return /grid$/.test(display) ? side(ownValue(node, 'justify-items', media)) || justify : undefined;
+  };
+  for (const node of elements) {
+    if (kindOf(node) !== 'text' || !classList(node).length) continue;
+    const values = [];
+    let written;
+    for (const media of MEDIA_ORDER) {
+      if (ownValue(node, 'text-align', media) !== undefined) break;
+      const inherited = inheritedAlign(node, media);
+      const wanted = justifiedSide(node, media) || inherited;
+      if (wanted === (written ?? inherited)) continue;
+      written = wanted;
+      values.push([media, wanted]);
+    }
+    if (!values.length) continue;
+    const suffix = values.map(([media, value]) => (media === 'screen' ? value : `${/\d+/.exec(media)[0]}-${value}`)).join('-');
+    const own = classList(node);
+    const name = valueClass(node, `u-bridge-align-${suffix}`, values.map(([media, value]) => [media, { 'text-align': value }]));
+    // A justify-content in a media query Taptop has no breakpoint for works
+    // through the embed; its text-align goes there with it.
+    for (const { selector, justify, mediaParams } of embeddedJustify) {
+      const value = side(justify);
+      if (value && own.includes(selector.slice(1))) embedRule(`${selector}.${name}`, [['text-align', value]], mediaParams);
+    }
+    report.count('info', 'TEXT_JUSTIFY_TO_ALIGN', 'class added', 'Taptop wraps the text of a layer, so justify-content does not move it; the same alignment is also written as text-align.', `.${name}`);
+  }
+
+  // ----- Image size attributes -----
+  // The width and height attributes are the size the browser shows when no
+  // class sets one (a 2x file with width="400" is 400px wide). The package
+  // gives Taptop the file's own pixels, so with auto the image would grow to them.
+  for (const node of elements) {
+    if (kindOf(node) !== 'image' || !classList(node).length) continue;
+    const hint = name => {
+      const match = /^(\d+(?:\.\d+)?)(px|%)?$/.exec(String((node.__sizeHint || originalAttributes.get(node))?.[name] || '').trim());
+      return match && Number(match[1]) > 0 ? `${parseFloat(match[1])}${match[2] || 'px'}` : null;
+    };
+    const unset = prop => classList(node).every(name => !classRules.get('screen').get(`.${name}`)?.has(prop) || resetValues.has(`.${name}|${prop}`));
+    const [width, height] = [unset('width') && hint('width'), unset('height') && hint('height')];
+    const cssHeight = unset('height') ? 'auto' : ownValue(node, 'height', 'screen');
+    const label = size => size.replace('.', '_').replace('%', 'pct');
+    let name;
+    if (width && cssHeight === 'auto') name = valueClass(node, `u-bridge-w-${label(width)}`, [['screen', { width, height: 'auto' }]]);
+    else if (width) name = valueClass(node, `u-bridge-only-w-${label(width)}`, [['screen', { width }]]);
+    // Next to a CSS width the browser still takes the height attribute (a cover 100% wide, 400px high).
+    else if (height && !height.endsWith('%') && !unset('width')) name = valueClass(node, `u-bridge-only-h-${label(height)}`, [['screen', { height }]]);
+    else if (height && !height.endsWith('%')) name = valueClass(node, `u-bridge-h-${label(height)}`, [['screen', { width: 'auto', height }]]);
+    if (name) report.count('info', 'IMAGE_SIZE_FROM_ATTRIBUTE', 'class added', 'No class sets this size of the image, so its width or height attribute is written as a class; Taptop would show the file at its own pixel size.', `.${name}`);
+  }
 
   // ----- Class order -----
   // Taptop writes class rules sorted by class name, not in source order
@@ -1815,6 +2334,7 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
   const byTaptopCascade = (a, b) => levelIndex(a.level) - levelIndex(b.level) || byTaptopOrder(a.selector, b.selector);
   const orderConflicts = new Set();
   const overridesByNode = new Map();
+  const scriptStateRules = new Set();
   for (const node of elements) {
     const names = classList(node);
     if (!names.length) continue;
@@ -1839,6 +2359,18 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
         const repeated = CHAIN[media].slice(1).map(level => ({ level, selector: '.￿', prop, value: overridesByNode.get(node)?.get(level)?.get(prop) })).filter(item => item.value !== undefined);
         const taptop = [...list, ...repeated].sort(byTaptopCascade).pop();
         if (source.value === taptop.value) continue;
+        // The state of a page script moves between elements (a UI kit class the
+        // script toggles): an order class would pin it to this one.
+        const state = source.selector.slice(1);
+        if (scripted.states.has(state)) {
+          const key = `${source.level} ${source.selector} ${prop}`;
+          if (!scriptStateRules.has(key)) {
+            scriptStateRules.add(key);
+            const at = sourceRules.findLastIndex(item => item.selector === source.selector && (item.media ? mapMedia(item.media) : 'screen') === source.level);
+            scriptRules.push({ selector: source.selector, declarations: [{ prop, value: source.value }], media: source.level === 'screen' ? null : source.level, position: at });
+          }
+          continue;
+        }
         const label = item => (source.level === media && taptop.level === media ? `${item.selector} ${item.value}` : `${item.selector} ${item.value} (${item.level})`);
         orderConflicts.add(`${[...new Set(list.map(item => item.selector))].join('')} ${prop} @${media}: ${label(source)} → ${label(taptop)}`);
         if (!overridesByNode.has(node)) overridesByNode.set(node, new Map());
@@ -1859,7 +2391,9 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     const names = classList(node);
     // Script-toggled state classes (a Swiper slide's swiper-slide-active) move
     // between elements; they neither name nor split the order class.
-    const lasting = names.filter(name => !STATE_CLASS.test(name));
+    // Neither does a value class (u-bridge-align-center) that has no part in the conflict.
+    const disputed = [...perMedia.values()].flatMap(decls => [...decls.keys()]);
+    const lasting = names.filter(name => !STATE_CLASS.test(name) && (!valueClassProps.has(name) || disputed.some(prop => valueClassProps.get(name).has(prop))));
     const signature = JSON.stringify([lasting, MEDIA_ORDER.map(media => [...(perMedia.get(media) || [])].sort())]);
     if (!overrideNames.has(signature)) {
       const last = [...lasting].sort((a, b) => a.localeCompare(b, 'en')).pop();
@@ -1916,6 +2450,7 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     if (!body) continue;
     cssParts.push(media === 'screen' ? body : `@media ${media} {\n${body}\n}`);
   }
+  scriptRuleBlocks();
   // Consecutive rules with the same media share one block; source order is kept.
   if (embedBlocks.some(block => /var\(/.test(block.text))) embedBlocks.unshift(...varDefinitionBlocks);
   for (const behavior of behaviors) {
@@ -1940,6 +2475,8 @@ async function normalizeHtmlSource({ htmlText, cssText, stylesheets, rootSelecto
     }
   }
   for (const node of swiperRoots) embedBlocks.push(...node.__swiper.embed);
+  embedBlocks.push(...svgPaintBlocks);
+  for (const item of revealStates) embedBlocks.push({ media: null, text: `${item.waiting} { ${item.start.map(([prop, value]) => `${prop}: ${value};`).join(' ')} }` });
   if (revealTildaRoot) embedBlocks.push({ media: null, text: `.${revealClass} { opacity: 1 !important; }` });
   if (legacyCenterCount) embedBlocks.push({ media: null, text: `.toolkit-center { text-align: center; }\n.toolkit-center > .toolkit-centered-block { margin-left: auto !important; margin-right: auto !important; }` });
   const merged = [];

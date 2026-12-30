@@ -1,0 +1,17 @@
+{
+  "note": "Google Fonts families with a Cyrillic subset, checked by name. A style may name a replacement font only from this list; add a family after checking its Cyrillic glyphs on fonts.google.com. Icon sets are listed separately.",
+  "cyrillic": [
+    "Alegreya", "Amatic SC", "Arsenal", "Bad Script", "Bitter", "Caveat", "Comfortaa", "Commissioner",
+    "Cormorant", "Cormorant Garamond", "Days One", "Dela Gothic One", "Didact Gothic", "EB Garamond",
+    "Exo 2", "Fira Code", "Fira Sans", "Forum", "Geologica", "Golos Text", "IBM Plex Mono",
+    "IBM Plex Sans", "IBM Plex Serif", "Inter", "Inter Tight", "JetBrains Mono", "Jost", "Ledger",
+    "Literata", "Lora", "Manrope", "Marck Script", "Merriweather", "Montserrat", "Neucha", "Noto Sans",
+    "Noto Serif", "Nunito", "Old Standard TT", "Onest", "Open Sans", "Oswald", "Philosopher",
+    "Play", "Playfair Display", "Podkova", "Prata", "Press Start 2P", "PT Mono", "PT Sans",
+    "PT Serif", "Raleway", "Roboto", "Roboto Condensed", "Roboto Flex", "Roboto Mono", "Roboto Slab",
+    "Rubik", "Ruslan Display", "Russo One", "Sofia Sans", "Sofia Sans Condensed", "Source Code Pro",
+    "Source Serif 4", "Spectral", "Tenor Sans", "Ubuntu", "Unbounded", "Vollkorn",
+    "Wix Madefor Display", "Wix Madefor Text", "Yeseva One"
+  ],
+  "icons": ["Iconoir", "Phosphor", "Lucide", "Tabler", "Material Symbols Outlined"]
+}

@@ -5,7 +5,9 @@ const LOGICAL_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const TAPTOP_MEDIA = new Set(['screen', '(max-width: 991px)', '(max-width: 767px)', '(max-width: 479px)']);
 const SOURCE_ROLES = new Set(['manifest', 'html', 'stylesheet', 'behavior', 'asset']);
-const NODE_KINDS = new Set(['container', 'text', 'link', 'link-block', 'button', 'image', 'inline-svg', 'rich-text']);
+const FORM_NODE_KINDS = ['form', 'form-state', 'form-success', 'form-failure', 'form-field', 'form-label', 'form-input', 'form-textarea', 'form-select',
+  'form-error', 'form-options', 'form-option', 'form-check', 'form-check-mark', 'form-option-text', 'form-submit', 'form-submit-text'];
+const NODE_KINDS = new Set(['container', 'text', 'link', 'link-block', 'button', 'image', 'inline-svg', 'rich-text', ...FORM_NODE_KINDS]);
 
 function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -189,4 +191,4 @@ function validateHtmlIr(ir) {
   return errors;
 }
 
-module.exports = { validateHtmlCompilerManifest, validateBehaviorManifest, computeSourceRevision, validateHtmlIr, isSafeRelativePath };
+module.exports = { FORM_NODE_KINDS, validateHtmlCompilerManifest, validateBehaviorManifest, computeSourceRevision, validateHtmlIr, isSafeRelativePath };

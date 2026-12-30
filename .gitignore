@@ -7,3 +7,8 @@ projects/*
 .DS_Store
 .claude/launch.json
 .claude/settings.local.json
+system/design-library/private/*
+!system/design-library/private/README.md
+# Owner's notes: kept locally, not part of the public repository.
+system/docs/release/decisions.md
+system/docs/release/github-readme-draft.md

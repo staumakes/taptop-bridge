@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Название страницы — смысловой прототип</title>
+<!--
+  Шаблон чёрно-белого варфрейма taptop-site-content.
+  Копируй в content/<страница>/wireframes/route-<id>.html (этап 03) или page.html (этап 05)
+  и собирай страницу из блоков ниже в порядке маршрута. Ненужные блоки удаляй.
+
+  Бюджет текста:
+  · лёгкий варфрейм (03): первый экран, решающее доказательство и финал — полностью;
+    в остальных блоках заголовок-мысль и 1–2 живых предложения; тексты уже прошли
+    редактуру — пользователь выбирает вариант по тому, как он звучит;
+  · полный варфрейм (05): тексты из 05-texts.md дословно.
+  Правила: только серые цвета; ничего внешнего (шрифты, картинки, скрипты);
+  слот изображения подписан назначением; служебных заметок в тексте нет (нет ответа —
+  нет пункта); пометки варианта и упражнения — только в плашке .note;
+  решающее доказательство — блок .proof, самый крупный на странице.
+-->
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#151515;background:#fafafa}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0}a{color:inherit}
+.note{padding:9px 5%;text-align:center;background:#202020;color:#fff;font-size:12px}
+.shell{max-width:1240px;margin:auto;padding:0 5%}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;border-bottom:1px solid #aaa}
+.logo{font-size:22px;font-weight:900;letter-spacing:-.05em;text-decoration:none}
+.navlinks{display:flex;gap:24px;font-size:13px}.navlinks a{text-decoration:none}
+.navcta{font-size:12px;font-weight:700;text-decoration:none;border:1px solid #111;padding:10px 14px}
+.label{font-family:'Courier New',monospace;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#555;display:block;margin-bottom:18px}
+h1,h2,h3,p{margin-top:0}
+h1{font-size:clamp(40px,5vw,76px);line-height:1;letter-spacing:-.06em;margin-bottom:24px}
+h2{font-size:clamp(30px,3.4vw,52px);line-height:1.05;letter-spacing:-.05em;margin-bottom:18px;max-width:900px}
+h3{font-size:20px;letter-spacing:-.02em;line-height:1.25;margin-bottom:8px}
+.lead{font-size:clamp(17px,1.4vw,20px);line-height:1.5;max-width:620px;color:#414141}
+.text{font-size:16px;line-height:1.6;color:#444;max-width:620px}
+.button{display:inline-flex;align-items:center;gap:28px;background:#151515;color:#fff;text-decoration:none;padding:16px 20px;font-weight:700;font-size:14px;border:0;font-family:inherit}
+.button.soft{background:transparent;color:#151515;border:1px solid #151515}
+.micro{font-size:13px;line-height:1.5;color:#555;margin:10px 0 0}
+.section{padding:88px 0;border-top:1px solid #aaa}
+.hero{padding:64px 0 88px;display:grid;grid-template-columns:1.15fr .85fr;gap:7%;align-items:center}
+.slot{border:1px dashed #777;background:#eee;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;min-height:280px;font:13px/1.5 'Courier New',monospace;color:#555}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{border:1px solid #aaa;padding:22px}.card p{margin:0;color:#555;line-height:1.5}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #333}
+.step{padding:20px 20px 24px 0;border-right:1px solid #aaa}.step+.step{padding-left:20px}.step:last-child{border:0}
+.proof{padding:104px 0;background:#ececec}
+.proof .slot{min-height:380px;margin-top:32px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:start}
+.table{width:100%;border-collapse:collapse;font-size:15px}.table th,.table td{border-bottom:1px solid #999;padding:16px 12px;text-align:left;vertical-align:top}.table th{font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.faq details{border-bottom:1px solid #aaa;padding:18px 0}.faq summary{font-weight:700;cursor:pointer}.faq p{margin:12px 0 0;color:#555;line-height:1.5}
+.final{background:#191919;color:#fff;padding:88px 0}.final .button{background:#fff;color:#111}.final .micro{color:#bbb}
+.footer{padding:30px 0;display:flex;justify-content:space-between;gap:20px;color:#666;font-size:12px}
+@media(max-width:900px){.hero,.split{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.navlinks{display:none}.section,.proof{padding:64px 0}.grid,.steps{grid-template-columns:1fr}.step,.step+.step{padding:16px 0;border-right:0;border-bottom:1px solid #aaa}.slot{min-height:220px}.proof .slot{min-height:260px}.footer{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="note" role="note">Смысловой прототип: чёрно-белый, без дизайна. Изображения — подписанные места.</div>
+<div class="shell"><nav class="nav" aria-label="Навигация"><a class="logo" href="#top">Логотип</a><div class="navlinks"><a href="#proof">Пример</a><a href="#terms">Условия</a></div><a class="navcta" href="#action">Главное действие</a></nav></div>
+<main id="top">
+  <!-- Первый экран -->
+  <div class="shell"><header class="hero">
+    <div>
+      <span class="label">Надзаголовок, если нужен</span>
+      <h1>Обещание первого экрана</h1>
+      <p class="lead">Подзаголовок: кому, что получит, как.</p>
+      <a class="button" href="#action">Текст кнопки</a>
+      <p class="micro">Что будет после клика.</p>
+    </div>
+    <div class="slot" role="img" aria-label="Назначение изображения">Что здесь показываем и зачем</div>
+  </header></div>
+
+  <!-- Блок с карточками: только если пунктов реально столько -->
+  <section class="section"><div class="shell">
+    <h2>Заголовок блока</h2>
+    <div class="grid"><div class="card"><h3>Пункт</h3><p>Одна строка.</p></div><div class="card"><h3>Пункт</h3><p>Одна строка.</p></div><div class="card"><h3>Пункт</h3><p>Одна строка.</p></div></div>
+  </div></section>
+
+  <!-- Решающее доказательство: самый крупный блок -->
+  <section class="proof" id="proof"><div class="shell">
+    <h2>Заголовок решающего доказательства</h2>
+    <p class="text">Что человек здесь увидит, живым голосом.</p>
+    <div class="slot" role="img" aria-label="Назначение изображения">Что именно показываем</div>
+  </div></section>
+
+  <!-- Шаги -->
+  <section class="section"><div class="shell">
+    <h2>Как это происходит</h2>
+    <div class="steps"><div class="step"><span class="label">01</span><p>Шаг</p></div><div class="step"><span class="label">02</span><p>Шаг</p></div><div class="step"><span class="label">03</span><p>Шаг</p></div></div>
+  </div></section>
+
+  <!-- Условия или сравнение -->
+  <section class="section" id="terms"><div class="shell split">
+    <div><h2>Условия</h2><p class="text">Одна строка.</p></div>
+    <table class="table"><tr><th>Что</th><th>Как</th></tr><tr><td>Параметр</td><td>Значение</td></tr></table>
+  </div></section>
+
+  <!-- Вопросы -->
+  <section class="section faq"><div class="shell">
+    <h2>Вопросы</h2>
+    <details><summary>Вопрос голосом клиента</summary><p>Короткий ответ.</p></details>
+  </div></section>
+
+  <!-- Финал -->
+  <section class="final" id="action"><div class="shell">
+    <h2>Финальный призыв</h2>
+    <a class="button" href="#top">Текст кнопки</a>
+    <p class="micro">Что будет после клика.</p>
+  </div></section>
+</main>
+<div class="shell"><footer class="footer"><strong>Логотип</strong><a href="#top">Наверх</a></footer></div>
+</body>
+</html>

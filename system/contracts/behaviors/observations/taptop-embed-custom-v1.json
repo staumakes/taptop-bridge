@@ -1,0 +1,5 @@
+{
+  "adapter": "taptop/embed-custom-v1",
+  "evidenceLevel": "locally-reproduced",
+  "summary": "Same tt_embed package and Scripts bridge as the accordion embed. Runs a script written for one page (intake customCode) on every element of its root class, after the page content exists and its libraries are loaded. The layers stay editable; if the script or a library fails they keep the look of the editor. Published-page behavior still needs a live check."
+}

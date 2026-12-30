@@ -1,5 +1,7 @@
 # Getting started — a synthetic walkthrough
 
+For a site created from a blank brief, start with `system/skills/taptop-site-create/SKILL.md`: it runs the meaning stages of `taptop-site-content` (brief, facts, audience, main message and route options with monochrome wireframes, block map, copy), then `taptop-site-design` (short 12-style index, three full specifications and rendered directions with a hero plus two inner sections each, the chosen design on the whole page, UI kit) and hands the approved direction to the AI-generated transfer route. `content-check` reports the meaning stage of a page; `next` starts at the UI kit and does not read `content/`.
+
 This walkthrough builds a tiny UI kit and one page from neutral sample values, so you can see every folder and command once. Run the blocks in order from the Bridge root in a POSIX shell (macOS Terminal, Linux). The values are examples, not a design to reuse.
 
 ## 1. Install and create a project

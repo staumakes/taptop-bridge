@@ -2,7 +2,7 @@
 name: taptop-saas-illustrations
 description: Create and evolve lightweight, animated SaaS product illustrations for Taptop Bridge pages. Use for product-graphic scenes, Taptop editor mock-ups, and motion studies; not for exact editor replication or generic image generation.
 metadata:
-  toolkit-version: "0.2.0-alpha.1"
+  toolkit-version: "0.2.0-alpha.2"
 ---
 
 # Taptop SaaS illustrations

@@ -28,6 +28,16 @@ All sections except `fonts.primary` are optional. **An empty or absent section m
 
 `element`: `{ "tag": "a" | "button" | "div" | "span" | "p", "classes": ["btn", "btn--secondary"], "text": "Label", "href": "#", "children": [element, …] }`. Use `children` for composed blocks (a card with a title and a link). Classes are the project's role classes; every one must have rules in `roles.css`.
 
+**Forms.** When the source styles fields, show them as a real form component: `form`, `label`, `input`, `textarea`, `select` (its `children` are options: `{ "text": "Basic" }`, no class needed), `fieldset`, `legend` and a `button` with `"attrs": { "type": "submit" }`. Field attributes go in `attrs`: `type`, `name`, `placeholder`, `required` (`true`), `value`, `rows`, `selected`; a `form` may have `name`. The kit form becomes Taptop's native Form widget, and a page form with the same classes reuses its rules. Show the same field kinds the pages use (a class on an input and on a select in a page but only on an input in the kit gets different resets → `UI_KIT_CLASS_MISMATCH`). Never show fields as `div`s.
+
+```json
+{ "tag": "form", "classes": ["lead"], "attrs": { "name": "Заявка" }, "children": [
+  { "tag": "label", "classes": ["lead__field"], "children": [
+    { "tag": "span", "classes": ["lead__label"], "text": "Телефон" },
+    { "tag": "input", "classes": ["lead__input"], "attrs": { "type": "tel", "name": "phone", "placeholder": "+7", "required": true } } ] },
+  { "tag": "button", "classes": ["btn"], "attrs": { "type": "submit" }, "text": "Отправить" } ] }
+```
+
 ## `roles.css`
 
 The project's role classes, verbatim: typography (`type-*`), buttons (`btn`, `btn--secondary`), links, component parts. Rules use single class selectors, states (`:hover`, `:focus`, `:focus-visible`, `:active`) and the Taptop breakpoints `@media (max-width: 991px | 767px | 479px)` (other media queries are moved to Embed CSS, which works only on the published page). Use literal values (no `var()`) and the bare font name. Write `line-height` in px where the source gives px: Taptop's style panel edits px natively, while unitless/%/em/`clamp` values import as custom values (kept exactly, shown as text); px keeps the kit easy to edit (`font-size × factor`, e.g. 32px × 1.15 = 36.8px, also inside each breakpoint where the font size changes). From Figma, use the line height Figma actually lays out — text box height ÷ number of lines — because Figma rounds percentage line heights to whole pixels (24px × 140% → 34px, not 33.6px). Record the derivation in `sources.md`. A state or breakpoint the source does not show is not written — it is MISSING.
@@ -45,6 +55,7 @@ Pages reuse this file: register it as their **first** stylesheet and `--depends 
 | Code | Level | Meaning |
 | --- | --- | --- |
 | `INVALID_KIT_DATA` | error | `kit.json` is not valid JSON |
+| `UI_KIT_NAME` | error | A colour `name`, radius/shadow `label` or component `id` has no Latin letters or digits: these become class names. Use Latin (`accent`, `xl`); put Cyrillic in `title`/`note` |
 | `UI_KIT_DATA`, `UI_KIT_FONT` | error | Wrong structure (missing `fonts.primary`, component without `id`/`title`/`panels`, unknown tag) or a font value with quotes/fallbacks |
 | `ROLE_CSS_MISSING`, `ROLE_CSS_UNREADABLE`, `ROLE_CSS_INVALID` | warning/error | No, unreadable or unparsable role stylesheet |
 | `SHELL_CLASS_IN_PROJECT` | error | A project element uses `kit` or `kit-*` — those belong to the generator |

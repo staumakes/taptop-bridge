@@ -1,0 +1,53 @@
+[
+  {
+    "prompt": "Хочу сайт для кофейни.",
+    "should_trigger": true,
+    "expected": "Explain the chain in one message and ask the first brief questions; content-check decides the stage."
+  },
+  {
+    "prompt": "Сделай лендинг для онлайн-курса по английскому, исходников нет.",
+    "should_trigger": true
+  },
+  {
+    "prompt": "Нужна новая страница о доставке для нашего сайта.",
+    "should_trigger": true,
+    "expected": "Reuse approved voice, facts and design; shorter brief with only new questions."
+  },
+  {
+    "prompt": "I want a website for my dental clinic, starting from scratch.",
+    "should_trigger": true
+  },
+  {
+    "prompt": "Нужен сайт для школы плавания из трёх страниц: главная, тренеры и статьи.",
+    "should_trigger": true,
+    "expected": "One site brief, then a site map stop with pages, business goal, rough block roles, menu, growth pages and a recommended first page; no texts yet; articles as separate pages until Bridge supports CMS."
+  },
+  {
+    "prompt": "Сделай лендинг под рекламу пробного занятия.",
+    "should_trigger": true,
+    "expected": "Single landing: no site map stop; site.md has one row with status ready."
+  },
+  {
+    "prompt": "Хочу многостраничный сайт для репетитора по математике.",
+    "should_trigger": true,
+    "expected": "If one audience, one action and ad traffic, say a landing is likely stronger now and offer pages later; the user decides."
+  },
+  {
+    "prompt": "Продолжи работу над сайтом студии, мы остановились на выборе структуры.",
+    "should_trigger": true,
+    "expected": "content-check → await-user on 03; remind the choice with links, no new brief."
+  },
+  {
+    "prompt": "Перенеси этот Figma-макет в Taptop.",
+    "should_trigger": false
+  },
+  {
+    "prompt": "Поправь заголовок на главной, он звучит шаблонно.",
+    "should_trigger": false,
+    "expected": "taptop-copy-editor point edit."
+  },
+  {
+    "prompt": "Почини стили в моём React-приложении.",
+    "should_trigger": false
+  }
+]

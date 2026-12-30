@@ -84,7 +84,7 @@ test('rejects mismatched keys, missing children, cycles and unreachable nodes', 
 
 test('rejects unsupported node kinds and missing design classes before a Taptop tree exists', () => {
   const ir = validIr();
-  ir.nodes['hero/title'].kind = 'form';
+  ir.nodes['hero/title'].kind = 'video-player';
   ir.nodes['hero/title'].classes = [];
   const errors = validateHtmlIr(ir);
   assert.ok(errors.some((error) => error.includes('unsupported kind')));

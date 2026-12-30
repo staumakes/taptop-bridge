@@ -1,0 +1,25 @@
+[
+  {
+    "prompt": "Сделай тексты на сайте менее шаблонными и нейросетевыми.",
+    "should_trigger": true
+  },
+  {
+    "prompt": "Поправь этот заголовок: «Не просто ремонт, а забота о вашем доме».",
+    "should_trigger": true,
+    "expected": "Point edit: staged contrast; plain concrete line from the facts given."
+  },
+  {
+    "prompt": "Убери все тире из текстов.",
+    "should_trigger": true,
+    "expected": "Classify dashes: grammatical ones stay, stylistic ones go in short copy; ranges untouched."
+  },
+  {
+    "prompt": "Проверь первый экран: «У растения проблема? Или хочется наконец понять уход?»",
+    "should_trigger": true,
+    "expected": "First finding: the first screen does not say what the site offers (stranger test fails); rewrite names the service and keeps the problem in the subheading; checks every headline is understandable on its own."
+  },
+  {
+    "prompt": "Придумай структуру лендинга.",
+    "should_trigger": false
+  }
+]

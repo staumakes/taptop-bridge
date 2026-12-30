@@ -37,7 +37,7 @@ function copyNormalizedAssets(root, htmlPath, normalizedHtml, destinationDirecto
 // full report are written next to each other and never overwritten. Managed
 // builds pass their own stable directory and component key; the directory is
 // part of the source revision, so it must not contain a build ID.
-async function normalizeInto(root, { htmlPath, cssPaths, rootSelector, componentKey, directory, reportSource, sliders }) {
+async function normalizeInto(root, { htmlPath, cssPaths, rootSelector, componentKey, directory, reportSource, sliders, interactions, requireInteractions, customCode, kitClasses }) {
   loadProject(root);
   ensureProjectDirectory(root, path.posix.dirname(directory));
   const target = path.join(root, directory);
@@ -49,6 +49,9 @@ async function normalizeInto(root, { htmlPath, cssPaths, rootSelector, component
     rootSelector,
     componentKey,
     sliders,
+    interactions,
+    requireInteractions,
+    customCode, kitClasses,
     paths: {
       html: `${directory}/page.html`, css: `${directory}/page.css`,
       embedCss: `${directory}/page.embed.css`, behaviors: `${directory}/behaviors.json`, preview: `${directory}/taptop-preview.css`

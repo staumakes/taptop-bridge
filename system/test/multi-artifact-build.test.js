@@ -310,7 +310,7 @@ test('a change that only reaches the embed stylesheet is a new build, not up-to-
 });
 
 // Live 2026-10-12: a 97 773-character Embed made Taptop refuse every save
-// ("DE_ERROR_NOTIFICATION_EMBED_LIMIT_EXCEEDED", limit 50 000 characters).
+// («Превышен максимальный размер кода», limit 50 000 characters).
 test('embed CSS longer than the Taptop limit ships as several Embeds, in order', async t => {
   const { splitEmbedCss, EMBED_CODE_LIMIT } = require('../lib/compile-project');
   const css = Array.from({ length: 2000 }, (_, index) => `@media (min-width: ${index + 1}px) { .home-page::before { content: "${'y'.repeat(30)}"; } }`).join('\n');
@@ -325,4 +325,19 @@ test('embed CSS longer than the Taptop limit ships as several Embeds, in order',
   const styles = json(root, built.jsonPath).behaviorPackages.filter(item => item.adapter === 'taptop/embed-styles-v1');
   assert.ok(styles.length >= 3);
   for (const item of styles) assert.ok(JSON.stringify(item).length > 0);
+});
+
+test('a project of the previous version is read as it is and its builds are rebuilt', async t => {
+  const { root } = managedProject(t);
+  write(root, 'input/home/index.html', '<section class="hero"><p class="lead">Hello</p></section>');
+  write(root, 'input/home/styles.css', '.hero { display: block; } .lead { font-size: 20px; }');
+  addArtifact(root, { key: 'pages/home', html: 'input/home/index.html', stylesheets: ['input/home/styles.css'] });
+  const first = await buildArtifact({ projectRoot: root, artifactKey: 'pages/home' });
+  assert.equal((await buildArtifact({ projectRoot: root, artifactKey: 'pages/home' })).status, 'up-to-date');
+  const swap = file => fs.writeFileSync(path.join(root, file), fs.readFileSync(path.join(root, file), 'utf8').replaceAll(`"${version}"`, '"0.2.0-alpha.1"'));
+  swap('taptop.project.json');
+  swap('.taptop/outputs.json');
+  const again = await buildArtifact({ projectRoot: root, artifactKey: 'pages/home' });
+  assert.notEqual(again.buildId, first.buildId);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'taptop.project.json'), 'utf8')).toolkitVersion, '0.2.0-alpha.1', 'the pin is not rewritten');
 });

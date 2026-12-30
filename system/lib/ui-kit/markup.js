@@ -5,11 +5,16 @@
 
 const BREAKPOINTS = ['(max-width: 991px)', '(max-width: 767px)', '(max-width: 479px)'];
 const BREAKPOINT_BY_WIDTH = { 991: BREAKPOINTS[0], 767: BREAKPOINTS[1], 479: BREAKPOINTS[2] };
-const ALLOWED_ATTRIBUTES = { a: ['href'], button: ['type'] };
+const ALLOWED_ATTRIBUTES = { a: ['href'], button: ['type'],
+  // A form in the kit is a real <form>: Bridge builds Taptop's native Form widget from it.
+  form: ['name'], input: ['type', 'placeholder', 'name', 'required', 'value'], textarea: ['placeholder', 'name', 'rows', 'required'],
+  select: ['name', 'required'], option: ['value', 'selected'] };
+const VOID_TAGS = new Set(['input']);
 
 function h(tag, classes, content, attrs = {}) {
   const classList = (Array.isArray(classes) ? classes : String(classes).split(/\s+/)).filter(Boolean);
-  if (!classList.length) throw new Error(`UI_KIT_CLASS_REQUIRED: <${tag}> needs a class`);
+  // A select's options are values of the native field, not layers: no class needed.
+  if (!classList.length && tag !== 'option') throw new Error(`UI_KIT_CLASS_REQUIRED: <${tag}> needs a class`);
   for (const name of Object.keys(attrs)) {
     if (!['data-taptop-behavior', 'data-taptop-anchor-prefix'].includes(name) && !(ALLOWED_ATTRIBUTES[tag] || []).includes(name)) throw new Error(`UI_KIT_ATTRIBUTE: ${name} is not portable on <${tag}>`);
   }
@@ -29,11 +34,12 @@ function serializeHtml(root) {
   (function write(node, depth) {
     const first = node.classes[0];
     const index = (seen.get(first) || 0) + 1;
-    seen.set(first, index);
-    const key = ` data-taptop-key="${escapeHtml(`${first}-${index}`)}"`;
+    if (first) seen.set(first, index);
+    const key = first ? ` data-taptop-key="${escapeHtml(`${first}-${index}`)}"` : '';
     const attrs = Object.entries(node.attrs).map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
-    const open = `${'  '.repeat(depth)}<${node.tag} class="${escapeHtml(node.classes.join(' '))}"${key}${attrs}>`;
-    if (node.text !== undefined) lines.push(`${open}${escapeHtml(node.text)}</${node.tag}>`);
+    const open = `${'  '.repeat(depth)}<${node.tag}${first ? ` class="${escapeHtml(node.classes.join(' '))}"` : ''}${key}${attrs}>`;
+    if (VOID_TAGS.has(node.tag)) lines.push(open);
+    else if (node.text !== undefined) lines.push(`${open}${escapeHtml(node.text)}</${node.tag}>`);
     else if (!node.children.length) lines.push(`${open}</${node.tag}>`);
     else {
       lines.push(open);

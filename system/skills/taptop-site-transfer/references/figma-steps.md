@@ -19,4 +19,6 @@ Then:
 3. Write each page as plain HTML/CSS in `source/pages/<name>/` using only the kit's role classes plus page layout classes; images referenced relative to the HTML. Register with `design-system/roles.css` first and `--depends ui-kit`; build.
 4. Compare page heights with each Figma frame (±1 px), then run the local comparison and record it.
 
+**Forms.** In Figma a field is only a frame with a placeholder text and a button is a frame with a label. Anything that collects input (lead, subscription, booking, search, login) is written as a real `<form>`: each field a `<label>` with its caption and an `<input>`/`<textarea>`/`<select>` carrying `type`, `name`, `placeholder` and `required` (an asterisk or «обязательно» in the design means required), options as `radio`/`checkbox` in their own `<label>`, one `<button type="submit">`; a success or error message frame becomes a `*success*`/`*error*` block inside the form. Bridge turns it into Taptop's native Form widget. Fields styled in the kit go into `kit.json` as a form component ([kit data](kit-data.md)). Never draw a form with `div`s: the build warns `FORM_LOOKALIKE`.
+
 Figma frame widths (often 1440/768/390) differ from Taptop canvases (992/768/480/320): check 992–1199 and 320 explicitly; what Figma does not show there is your responsive decision — say so, it is not extracted evidence.

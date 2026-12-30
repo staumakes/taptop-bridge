@@ -21,8 +21,24 @@ function icons() {
   ];
 }
 
-function field(label, input, hint, hintClass = 'field-hint') {
-  return box('field', [text('field-label', label), input, hint ? text(hintClass, hint) : null]);
+// A form field: label text and the control. Taptop adds the message it shows
+// when the value is invalid; a visible error sample would differ from Taptop,
+// which hides it until sending.
+function formField(label, control) {
+  return h('label', 'field', [text('field-label', label), control]);
+}
+
+// A radio or checkbox group with the kit's own mark: the input stays for the
+// native field, the empty mark span draws the look and its checked state.
+function choiceGroup(title, name, type, mark, values) {
+  return h('fieldset', 'choice-group', [
+    h('legend', 'choice-group-title', title),
+    box('choice-list', values.map(value => h('label', 'choice', [
+      h('input', 'choice-input', null, { type, name, value }),
+      text(mark, ''),
+      text('choice-label', value)
+    ])))
+  ]);
 }
 
 function components() {
@@ -46,34 +62,39 @@ function components() {
       ])]
     },
     {
-      id: 'inputs', title: 'Inputs',
-      content: [box(['kit-panel', 'kit-grid--3'], [
-        field('Label', box('input', [text('input-placeholder', 'Placeholder text')]), 'Helper text goes here'),
-        field('Error state', box(['input', 'input--error'], [text('input-value', 'invalid@')]), '— This field has an error', 'field-error'),
-        field('Disabled', box(['input', 'input--disabled'], [text('input-placeholder', 'Can’t edit')])),
-        field('Search', box(['input', 'input--icon'], [box('ico-sm', [box('ico-sm-ring'), box('ico-sm-handle')]), text('input-placeholder', 'Search…')])),
-        box(['field', 'field--wide'], [text('field-label', 'Textarea'), box(['input', 'input--textarea'], [text('input-placeholder', 'Write a message…')])]),
-        field('Select', box(['input', 'input--select'], [text('input-value', 'Option one'), box('ico-chevron')])),
-        field('Slider — 40%', box('slider', [box('slider-fill'), box('slider-thumb')]))
+      // A real <form>: Bridge builds Taptop's native Form widget from it, so a
+      // project never shows form fields as plain boxes (FORM_LOOKALIKE).
+      id: 'inputs', title: 'Form',
+      content: [box('kit-panel', [
+        h('form', 'form-demo', [
+          box('form-demo-grid', [
+            formField('Name', h('input', 'input', null, { type: 'text', name: 'name', placeholder: 'Your name', required: '' })),
+            formField('Email', h('input', 'input', null, { type: 'email', name: 'email', placeholder: 'name@example.com', required: '' })),
+            formField('Phone', h('input', 'input', null, { type: 'tel', name: 'phone', placeholder: '+1 (___) ___-____' })),
+            formField('Select', h('select', ['input', 'input--select'], [h('option', [], 'Option one'), h('option', [], 'Option two'), h('option', [], 'Option three')], { name: 'topic' })),
+            h('label', ['field', 'field--wide'], [text('field-label', 'Textarea'), h('textarea', ['input', 'input--textarea'], null, { name: 'message', placeholder: 'Write a message…' })])
+          ]),
+          box('form-demo-choices', [
+            choiceGroup('Checkbox', 'interests', 'checkbox', 'check', ['Design', 'Development']),
+            choiceGroup('Radio', 'plan', 'radio', 'radio', ['Option A', 'Option B'])
+          ]),
+          h('button', 'btn', 'Submit', { type: 'submit' }),
+          box(['form-note', 'form-note--success'], [text('form-note-text', 'Thanks! Your message has been sent.')]),
+          box(['form-note', 'form-note--error'], [text('form-note-text', 'Something went wrong. Please try again.')])
+        ], { name: 'Contact form' })
       ])]
     },
     {
-      id: 'selectors', title: 'Checkbox, Radio & Switch',
+      id: 'selectors', title: 'Switch & Slider',
       content: [box(['kit-panel', 'kit-columns'], [
-        box('kit-column', [
-          text('kit-column-title', 'Checkbox'),
-          box('choice', [box(['check', 'check--on'], [box('check-mark')]), text('choice-label', 'Checked option')]),
-          box('choice', [box('check'), text('choice-label', 'Unchecked option')])
-        ]),
-        box('kit-column', [
-          text('kit-column-title', 'Radio'),
-          box('choice', [box(['radio', 'radio--on'], [box('radio-dot')]), text('choice-label', 'Option A')]),
-          box('choice', [box('radio'), text('choice-label', 'Option B')])
-        ]),
         box('kit-column', [
           text('kit-column-title', 'Switch'),
           box('choice', [box(['switch', 'switch--on'], [box('switch-knob')]), text('choice-label', 'On')]),
           box('choice', [box('switch', [box('switch-knob')]), text('choice-label', 'Off')])
+        ]),
+        box('kit-column', [
+          text('kit-column-title', 'Slider — 40%'),
+          box('slider', [box('slider-fill'), box('slider-thumb')])
         ])
       ])]
     },
@@ -205,10 +226,6 @@ function componentStyles(css, { sans, mono }) {
   css.rule('.ico-check', { width: '16px', height: '9px', 'margin-top': '-4px', ...border('0px', C.g900), 'border-bottom-width': '2px', 'border-left-width': '2px', transform: 'rotate(-45deg)' });
   css.rule('.ico-search-ring', { position: 'absolute', left: '2px', top: '2px', width: '12px', height: '12px', ...border('2px', C.g900), 'border-radius': '50%' });
   css.rule('.ico-search-handle', { position: 'absolute', left: '12px', top: '14px', width: '7px', height: '2px', 'background-color': C.g900, transform: 'rotate(45deg)' });
-  // Small search glyph inside inputs: 13px, gray-500 strokes, as in the reference.
-  css.rule('.ico-sm', { position: 'relative', 'flex-shrink': '0', width: '13px', height: '13px' });
-  css.rule('.ico-sm-ring', { 'box-sizing': 'border-box', position: 'absolute', left: '0px', top: '0px', width: '9px', height: '9px', ...border('1.5px', C.g500), 'border-radius': '50%' });
-  css.rule('.ico-sm-handle', { position: 'absolute', left: '8px', top: '8px', width: '5px', height: '1.5px', 'background-color': C.g500, transform: 'rotate(45deg)' });
   css.rule('.ico-menu', { display: 'flex', 'flex-direction': 'column', 'justify-content': 'space-between', width: '18px', height: '14px' });
 
   css.rule('.btn', { 'box-sizing': 'border-box', display: 'inline-flex', 'align-items': 'center', 'justify-content': 'center', 'column-gap': '8px', ...pad('11px', '20px'), ...border('1px', C.g950), 'border-radius': '6px', 'background-color': C.g950, color: C.white, 'font-family': sans, 'font-size': '14px', 'font-weight': '600', 'line-height': '1.2', cursor: 'pointer' });
@@ -225,27 +242,35 @@ function componentStyles(css, { sans, mono }) {
   css.rule('.field', { display: 'flex', 'flex-direction': 'column', 'row-gap': '6px', 'min-width': '0px' });
   css.rule('.field--wide', { 'grid-column': '1 / -1' });
   css.rule('.field-label', { 'font-size': '13px', 'font-weight': '600', color: C.g800 });
-  css.rule('.field-hint', { 'font-size': '12px', color: C.g500 });
-  css.rule('.field-error', { 'font-size': '12px', 'font-weight': '600', color: C.g700 });
-  css.rule('.input', { 'box-sizing': 'border-box', display: 'flex', 'align-items': 'center', 'column-gap': '8px', ...pad('11px', '14px'), ...border('1px', C.g300), 'border-radius': '6px', 'background-color': C.white });
-  css.rule('.input--error', { 'border-width': '1.5px', 'border-color': C.g950 });
-  css.rule('.input--disabled', { 'border-color': C.g200, 'background-color': C.g100 });
-  css.rule('.input--select', { 'justify-content': 'space-between' });
-  css.rule('.input--textarea', { 'align-items': 'flex-start', 'min-height': '96px' });
-  css.rule('.input-placeholder', { 'font-size': '14px', 'line-height': '1.4', color: C.g400 });
-  css.rule('.input-value', { 'font-size': '14px', 'line-height': '1.4', color: C.g950 });
-  css.rule('.slider', { position: 'relative', height: '4px', 'margin-top': '12px', 'margin-bottom': '12px', 'border-radius': '999px', 'background-color': C.g200 });
+  css.rule('.form-demo', { display: 'flex', 'flex-direction': 'column', 'align-items': 'flex-start', 'row-gap': '24px' });
+  css.rule('.form-demo-grid', { display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'column-gap': '24px', 'row-gap': '20px', 'align-self': 'stretch' }, { 479: { 'grid-template-columns': 'minmax(0, 1fr)' } });
+  css.rule('.form-demo-choices', { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '56px', 'row-gap': '24px' });
+  css.rule('.input', { 'box-sizing': 'border-box', width: '100%', height: '44px', ...pad('0px', '14px'), ...border('1px', C.g300), 'border-radius': '6px', 'background-color': C.white, color: C.g950, 'font-family': sans, 'font-size': '14px', 'line-height': '1.4' });
+  css.rule('.input--select', { appearance: 'none', 'padding-right': '40px' });
+  css.rule('.input--textarea', { height: '96px', ...pad('11px', '14px') });
+  css.rule('.slider', { position: 'relative', width: '240px', height: '4px', 'margin-top': '12px', 'margin-bottom': '12px', 'border-radius': '999px', 'background-color': C.g200 });
   css.rule('.slider-fill', { width: '40%', height: '4px', 'border-radius': '999px', 'background-color': C.g950 });
   css.rule('.slider-thumb', { 'box-sizing': 'border-box', position: 'absolute', top: '-6px', left: '40%', width: '16px', height: '16px', 'margin-left': '-8px', ...border('2px', C.g950), 'border-radius': '50%', 'background-color': C.white });
 
   css.rule('.choice', { display: 'flex', 'align-items': 'center', 'column-gap': '10px' });
+  css.rule('.choice-group', { margin: '0px', ...pad('0px', '0px'), ...border('0px', C.g300) });
+  css.rule('.choice-group-title', { ...pad('0px', '0px'), 'margin-bottom': '12px', 'font-size': '12px', 'font-weight': '600', 'letter-spacing': '0.04em', 'text-transform': 'uppercase', color: C.g500 });
+  css.rule('.choice-list', { display: 'flex', 'flex-direction': 'column', 'row-gap': '14px' });
+  css.rule('.choice-input', { position: 'absolute', width: '1px', height: '1px', margin: '0px', opacity: '0' });
   css.rule('.choice-label', { 'font-size': '14px', color: C.g950 });
-  css.rule('.check', { 'box-sizing': 'border-box', display: 'flex', 'align-items': 'center', 'justify-content': 'center', width: '18px', height: '18px', ...border('1.5px', C.g300), 'border-radius': '4px', 'background-color': C.white });
-  css.rule('.check--on', { 'border-color': C.g950, 'background-color': C.g950 });
+  css.rule('.check', { 'box-sizing': 'border-box', 'flex-shrink': '0', width: '18px', height: '18px', ...border('1.5px', C.g300), 'border-radius': '4px', 'background-color': C.white });
   css.rule('.check-mark', { width: '9px', height: '5px', 'margin-top': '-2px', ...border('0px', C.white), 'border-bottom-width': '2px', 'border-left-width': '2px', transform: 'rotate(-45deg)' });
-  css.rule('.radio', { 'box-sizing': 'border-box', display: 'flex', 'align-items': 'center', 'justify-content': 'center', width: '18px', height: '18px', ...border('1.5px', C.g300), 'border-radius': '50%' });
-  css.rule('.radio--on', { 'border-color': C.g950 });
-  css.rule('.radio-dot', { width: '8px', height: '8px', 'border-radius': '50%', 'background-color': C.g950 });
+  css.rule('.radio', { 'box-sizing': 'border-box', 'flex-shrink': '0', width: '18px', height: '18px', ...border('1.5px', C.g300), 'border-radius': '50%', 'background-color': C.white });
+  // Messages after sending: hidden on the page, Taptop shows them as form states.
+  css.rule('.form-note', { display: 'none', ...pad('14px', '16px'), 'border-radius': '6px', 'background-color': C.g100 });
+  css.rule('.form-note-text', { 'font-size': '14px', 'line-height': '1.5', color: C.g950 });
+  // Select arrow and checked marks: the kit draws its own arrow, tick and dot
+  // (Taptop's blue checked look is overridden by the normalizer).
+  css.raw(`.input--select { background-image: linear-gradient(45deg, transparent 50%, ${C.g950} 50%), linear-gradient(135deg, ${C.g950} 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.choice-input:checked + .check { border-color: ${C.g950}; background-color: ${C.g950}; }
+.choice-input:checked + .check::after { content: ''; display: block; width: 8px; height: 4px; margin-top: 4px; margin-left: 3px; border-style: solid; border-color: ${C.white}; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.choice-input:checked + .radio { border-color: ${C.g950}; background: radial-gradient(circle, ${C.g950} 0, ${C.g950} 4px, ${C.white} 4.5px); }
+.choice-input:focus-visible + .check, .choice-input:focus-visible + .radio { box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.12); }`);
   css.rule('.switch', { 'box-sizing': 'border-box', display: 'flex', 'align-items': 'center', 'justify-content': 'flex-start', width: '40px', height: '24px', ...pad('3px', '3px'), 'border-radius': '999px', 'background-color': C.g300 });
   css.rule('.switch--on', { 'justify-content': 'flex-end', 'background-color': C.g950 });
   css.rule('.switch-knob', { width: '18px', height: '18px', 'border-radius': '50%', 'background-color': C.white, 'box-shadow': '0 1px 2px rgba(0, 0, 0, 0.06)' });

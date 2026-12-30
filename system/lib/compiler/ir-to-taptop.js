@@ -3,6 +3,7 @@ const { extractRulesForSelectors } = require('../css-rules');
 const { mergeCollectedRules } = require('../css-collect');
 const { buildRuleSetsForSelector, TAPTOP_MEDIA_MAP } = require('../rule-sets');
 const { createTagBuilder } = require('../tag-builder');
+const { createFormBuilder } = require('./form-builders');
 const { buildButton, buildLink, buildLinkWrapper, buildImage, mirrorButtonFillsToDesignCollection } = require('../component-builders');
 const { validateHtmlCompilerManifest, validateHtmlIr } = require('../html-ir-contract');
 const { validateExport } = require('../validate-export');
@@ -16,9 +17,12 @@ const { buildMenuEmbedCode } = require('../menu-embed-code');
 const { buildSliderEmbedCode } = require('../slider-embed-code');
 const { buildVideoEmbedCode } = require('../video-embed-code');
 const { buildRevealEmbedCode } = require('../reveal-embed-code');
+const { buildCompareEmbedCode } = require('../compare-embed-code');
+const { buildCustomEmbedCode } = require('../custom-embed-code');
 const EMBED_BUILDERS = { 'taptop/embed-accordion-v1': buildAccordionEmbedCode, 'taptop/embed-tabs-v1': buildTabsEmbedCode, 'taptop/embed-menu-v1': buildMenuEmbedCode,
   'taptop/embed-slider-v1': buildSliderEmbedCode, 'taptop/embed-video-v1': buildVideoEmbedCode,
-  'taptop/embed-reveal-v1': buildRevealEmbedCode };
+  'taptop/embed-reveal-v1': buildRevealEmbedCode, 'taptop/embed-compare-v1': buildCompareEmbedCode,
+  'taptop/embed-custom-v1': buildCustomEmbedCode };
 const embedFixture = require('../../contracts/behaviors/fixtures/tt-embed-v1.json');
 
 const CHANNEL_COLLECTION = {
@@ -155,10 +159,18 @@ function compileIrToTaptop({ ir, manifest, stylesheetTexts, assetKeys = {} }) {
   }
 
   const nodeBindings = {};
+  const dataCollection = { map: {} };
+  const formBuilder = createFormBuilder({ makeTag, tags, ir, buildNode: (key, parent) => buildNode(key, parent), dataCollection });
   function buildNode(key, parent) {
     const node = ir.nodes[key];
     const bemClasses = composedClasses(node.classes);
     let targetId;
+    if (node.kind.startsWith('form')) {
+      // The form builder places the native parts and builds their children itself.
+      targetId = formBuilder.build(node, parent, bemClasses);
+      nodeBindings[key] = targetId;
+      return targetId;
+    }
     if (node.kind === 'container') {
       targetId = makeTag({ widgetName: 'div', type: 'div', className: 'div', bemClasses, name: node.classes[node.classes.length - 1], parent });
     } else if (node.kind === 'text') {
@@ -209,7 +221,7 @@ function compileIrToTaptop({ ir, manifest, stylesheetTexts, assetKeys = {} }) {
   const clipboardData = finalizeClipboardData({
     action: 'copy', tagID: rootId,
     copiedLayout: {
-      tree: { version: '3.1.0', root: rootId, tags }, mainClassNameCollection,
+      tree: { version: '3.1.0', root: rootId, tags, dataCollection }, mainClassNameCollection,
       designClassNameCollection: fillCollections.designClassNameCollection,
       ...collections
     }

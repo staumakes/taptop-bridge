@@ -5,7 +5,7 @@ const { version } = require('../../package.json');
 const { loadProject, readProjectFile, ensureProjectDirectory } = require('./project');
 const { getArtifact, listArtifacts } = require('./project-artifacts');
 const { normalizeInto } = require('./normalize-project');
-const { compileProject } = require('./compile-project');
+const { compileProject, STYLES_ADAPTER } = require('./compile-project');
 const { validateIntake } = require('./intake');
 const { acquireProjectLock } = require('./project-lock');
 const { readCatalog, writeCatalog, writeIndex, artifactStatuses, sha256, fileHash } = require('./output-catalog');
@@ -35,8 +35,28 @@ function sourceClassNames(html) {
   return new Set([...html.matchAll(/\sclass="([^"]*)"/g)].flatMap(match => match[1].split(/\s+/)).filter(Boolean));
 }
 
+const fingerprintOf = rules => sha256(JSON.stringify(canonical(rules)));
 function classFingerprints(pkg) {
-  return Object.fromEntries(pkg.syncPackage.classes.map(item => [item.name, sha256(JSON.stringify(canonical(item.ownedRules)))]).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(pkg.syncPackage.classes.map(item => [item.name, fingerprintOf(item.ownedRules)]).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+// A class on a link or button also gets `background` equal to its
+// background-color (component-builders.js), so one class differed between a kit
+// that shows it on a button and a page that has it only on a form's submit
+// button. The page takes the repeat over; the other way round it is no difference.
+function alignButtonBackground(pkg, name, theirs) {
+  const item = pkg.syncPackage.classes.find(other => other.name === name);
+  const key = `screen/.${name}`;
+  const own = item?.ownedRules?.main?.[key];
+  if (!own?.['background-color']) return false;
+  const repeat = { ...own['background-color'], name: 'background', isCustom: true };
+  const { background, ...plain } = own;
+  if (background) return background.value === repeat.value && fingerprintOf({ ...item.ownedRules, main: { ...item.ownedRules.main, [key]: plain } }) === theirs;
+  if (fingerprintOf({ ...item.ownedRules, main: { ...item.ownedRules.main, [key]: { ...own, background: repeat } } }) !== theirs) return false;
+  own.background = repeat;
+  const layer = pkg.clipboardData.copiedLayout.mainSelectorCollection?.map?.[key];
+  if (layer?.rules) layer.rules.background = { ...repeat };
+  return true;
 }
 
 function dependencyClosure(artifacts, key) {
@@ -63,6 +83,7 @@ function checkClasses(root, artifact, pkg, catalog, html) {
   const dependencies = dependencyClosure(artifacts, artifact.key);
   const statuses = new Map(artifactStatuses(root, catalog).map(row => [row.key, row]));
   const warnings = [];
+  let aligned = false;
   for (const other of artifacts) {
     if (other.key === artifact.key) continue;
     const row = statuses.get(other.key);
@@ -73,6 +94,7 @@ function checkClasses(root, artifact, pkg, catalog, html) {
     for (const [name, fingerprint] of Object.entries(fingerprints)) {
       const theirs = row.build.classes?.[name];
       if (!theirs || theirs === fingerprint) continue;
+      if (alignButtonBackground(pkg, name, theirs)) { fingerprints[name] = classFingerprints(pkg)[name]; aligned = true; continue; }
       if (isDependency && other.kind === 'ui-kit') throw new Error(`UI_KIT_CLASS_MISMATCH: ${name} differs from UI kit build ${row.build.buildId}. Change the UI kit first, rebuild it, then use exactly its rules here.`);
       if (isDependency) throw new Error(`DEPENDENCY_CLASS_MISMATCH: ${name} differs from ${other.key} build ${row.build.buildId}`);
       throw new Error(`CLASS_RULE_CONFLICT: ${name} has different rules in ${other.key} build ${row.build.buildId}. One class name must keep one rule set in a project.`);
@@ -84,8 +106,11 @@ function checkClasses(root, artifact, pkg, catalog, html) {
       warnings.push({ code: 'NO_UI_KIT_ROLES_USED', message: 'This artifact depends on the UI kit but uses none of its classes. Use the exact UI-kit role classes for text, buttons and links.' });
     }
   }
-  return { fingerprints, warnings };
+  return { fingerprints, warnings, aligned };
 }
+
+const LIVE_PAGE = 'page.live.html';
+const OWNER_ACTION_WARNINGS = new Set(['FORM_RECIPIENT_REQUIRED', 'FORM_LOOKALIKE']);
 
 async function buildArtifact({ projectRoot, artifactKey, failAfter = null }) {
   const root = path.resolve(projectRoot);
@@ -120,6 +145,11 @@ async function buildArtifact({ projectRoot, artifactKey, failAfter = null }) {
     // Inputs are hashed before they are read for the build; a file edited during
     // the build then shows the result as stale instead of silently current.
     const declared = [artifact.html, ...artifact.stylesheets, ...(artifact.intake ? [artifact.intake] : [])];
+    const customCode = (intake?.customCode || []).map(item => {
+      try { return { ...item, code: readProjectFile(root, item.script) }; }
+      catch (error) { throw new Error(error.code === 'ENOENT' ? `INVALID_CUSTOM_CODE: the script ${item.script} does not exist` : error.message); }
+    });
+    for (const item of customCode) if (!declared.includes(item.script)) declared.push(item.script);
     const inputs = declared.map(file => { readProjectFile(root, file); return { path: file, sha256: fileHash(root, file) }; });
 
     buildId = buildIdFor();
@@ -131,7 +161,23 @@ async function buildArtifact({ projectRoot, artifactKey, failAfter = null }) {
     const work = `.taptop/work/${artifact.slug}`;
     ensureProjectDirectory(root, '.taptop/work');
     fs.rmSync(path.join(root, work), { recursive: true, force: true });
-    const normalized = await normalizeInto(root, { htmlPath: artifact.html, cssPaths: artifact.stylesheets, rootSelector: artifact.rootSelector, componentKey: artifact.componentKey, directory: work, sliders: intake?.html?.sliders });
+    // An AI design must account for every interactive piece of its prototype
+    // (ai.interactions); JavaScript in the prototype or the page without that
+    // list stops the build (AI_INTERACTIONS_UNDECLARED).
+    let requireInteractions = false;
+    if (intake?.sourceType === 'ai-generated') {
+      const hasScript = file => /<script\b/i.test(readProjectFile(root, file));
+      if (intake.ai?.prototype) {
+        try { requireInteractions = hasScript(intake.ai.prototype); }
+        catch (error) { throw new Error(`AI_PROTOTYPE_UNREADABLE: ${intake.ai.prototype} cannot be read (${error.message})`); }
+        if (!declared.includes(intake.ai.prototype)) inputs.push({ path: intake.ai.prototype, sha256: fileHash(root, intake.ai.prototype) });
+      }
+      requireInteractions = requireInteractions || hasScript(artifact.html);
+    }
+    // Classes of the kit's current build: a page script may toggle them, they stay classes.
+    const kit = catalog.artifacts['ui-kit'];
+    const kitClasses = artifact.dependsOn.includes('ui-kit') ? Object.keys(kit?.builds.find(item => item.buildId === kit.current)?.classes || {}) : [];
+    const normalized = await normalizeInto(root, { htmlPath: artifact.html, cssPaths: artifact.stylesheets, rootSelector: artifact.rootSelector, componentKey: artifact.componentKey, directory: work, sliders: intake?.html?.sliders, interactions: intake?.ai?.interactions, requireInteractions, customCode, kitClasses });
     if (!normalized.ok) {
       const codes = [...new Set(normalized.items.filter(item => item.level === 'error').map(item => item.code))];
       throw new Error(`NORMALIZATION_FAILED: ${codes.join(', ')} — see ${normalized.report}`);
@@ -141,10 +187,27 @@ async function buildArtifact({ projectRoot, artifactKey, failAfter = null }) {
 
     const packagePath = `${staging}/package.json`;
     const compiled = await compileProject(root, normalized.manifest, path.join(root, packagePath), { projectClassKeys: true });
-    const packageBytes = fs.readFileSync(path.join(root, packagePath));
+    let packageBytes = fs.readFileSync(path.join(root, packagePath));
     const pkg = JSON.parse(packageBytes.toString('utf8'));
     step('compiled');
-    const { fingerprints, warnings } = checkClasses(root, artifact, pkg, catalog, readProjectFile(root, `${work}/page.html`));
+    // The page with its generated and custom scripts, as visitors get it: the
+    // comparison preview has none, so interaction is tried here before import.
+    const scripts = (pkg.behaviorPackages || []).filter(item => item.adapter !== STYLES_ADAPTER);
+    if (scripts.length) {
+      const codeOf = item => item.clipboardData.copiedLayout.tree.tags[item.clipboardData.copiedLayout.tree.root].embedCode;
+      const pageHtml = readProjectFile(root, `${work}/page.html`);
+      const end = pageHtml.lastIndexOf('</body>');
+      fs.writeFileSync(path.join(root, work, LIVE_PAGE), `${pageHtml.slice(0, end)}${scripts.map(codeOf).join('\n')}\n${pageHtml.slice(end)}`);
+    }
+    const { fingerprints, warnings, aligned } = checkClasses(root, artifact, pkg, catalog, readProjectFile(root, `${work}/page.html`));
+    if (aligned) {
+      packageBytes = Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`);
+      fs.writeFileSync(path.join(root, packagePath), packageBytes);
+    }
+    // A normalizer warning that asks the owner to act in Taptop reaches the build output.
+    for (const item of normalized.items) {
+      if (item.level === 'warning' && OWNER_ACTION_WARNINGS.has(item.code) && !warnings.some(other => other.code === item.code)) warnings.push({ code: item.code, message: item.source ? `${item.reason} (${item.source})` : item.reason });
+    }
 
     const registration = registrationOf(artifact);
     const entry = catalog.artifacts[artifact.key];
@@ -230,4 +293,4 @@ async function buildArtifact({ projectRoot, artifactKey, failAfter = null }) {
   }
 }
 
-module.exports = { buildArtifact, registrationOf, RESERVED_CLASS_NAMES };
+module.exports = { buildArtifact, LIVE_PAGE, registrationOf, RESERVED_CLASS_NAMES };

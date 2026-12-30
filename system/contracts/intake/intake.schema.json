@@ -108,6 +108,41 @@
     },
     "ai": {
       "type": "object"
+    },
+    "customCode": {
+      "description": "Scripts written for this page: everything interactive without a ready Bridge behavior (a filter, a calculator, GSAP, a map, a video). Any source type may have them. The file is the body of a function called with root and reducedMotion for every element of the selector class.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "selector",
+          "what",
+          "script"
+        ],
+        "properties": {
+          "selector": {
+            "type": "string",
+            "pattern": "^\\.[_a-zA-Z-][_a-zA-Z0-9-]*$"
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "script": {
+            "type": "string",
+            "pattern": "\\.js$",
+            "description": "Path from the project folder, for example input/home/custom/filter.js"
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "description": "Loaded in this order before the script; an exact version on a CDN."
+          }
+        }
+      }
     }
   }
 }

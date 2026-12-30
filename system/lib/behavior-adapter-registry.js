@@ -1,5 +1,5 @@
 const ADAPTER_ID = /^[a-z0-9][a-z0-9._/-]*$/;
-const CATEGORIES = new Set(['accordion', 'animation', 'cms', 'form', 'menu', 'slider', 'tabs', 'video']);
+const CATEGORIES = new Set(['accordion', 'animation', 'cms', 'custom', 'form', 'menu', 'slider', 'tabs', 'video']);
 const STATUSES = new Set(['research-required', 'source-observed', 'locally-reproduced', 'editor-verified']);
 const EVIDENCE_GATES = ['nativeFixture', 'contract', 'serializerAdapter', 'editorRoundtrip'];
 

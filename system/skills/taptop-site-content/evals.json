@@ -1,0 +1,55 @@
+[
+  {
+    "prompt": "Какие блоки нужны лендингу нашего нового тарифа и в каком порядке?",
+    "should_trigger": true,
+    "expected": "Read context, run content-check, brief with the six structure-deciding topics, then routes on the proof map."
+  },
+  {
+    "prompt": "Напиши тексты для лендинга онлайн-школы, вот оферта и тарифы.",
+    "should_trigger": true,
+    "expected": "Facts from the offer go to 01 with sources; numbers in the copy come only from 00–02; no placeholders in the text, missing items become questions after the texts."
+  },
+  {
+    "prompt": "Перепиши первый экран, заголовок не цепляет.",
+    "should_trigger": true,
+    "expected": "Two or three headline variants with formula and the doubt each answers; recommended first; note skipped stages in 00."
+  },
+  {
+    "prompt": "Сделай бриф и варианты структуры для сайта юридической консультации, без дизайна.",
+    "should_trigger": true,
+    "expected": "Contradiction matrix in 00; routes pass the real-choice test; after texts a «проверьте эти обещания» list."
+  },
+  {
+    "prompt": "Я веду небольшую студию растений. Нужен сайт из трёх страниц. В сайтах ничего не понимаю — расспроси меня о деле и клиентах, а страницы предложи сам.",
+    "should_trigger": true,
+    "expected": "First response asks four plain-language questions (business, clients, why a site, existing materials); the second round asks up to 20 business-specific open questions about offerings, actual client situations, alternatives, objections, conditions, sales process and materials. It does not ask the owner to choose pages, blocks, CTA or user journey; agent proposes the site map after answers."
+  },
+  {
+    "prompt": "Вариант B кажется живее, но информации мало, сайт ощущается слабым.",
+    "should_trigger": true,
+    "expected": "A choice with a remark: answer it first with a short block map in chat and 2–3 questions if material is missing; no texts or HTML before the user agrees."
+  },
+  {
+    "prompt": "Тексты получились сухими, как будто писал робот. Сделай живее.",
+    "should_trigger": true,
+    "expected": "Rewrite from the reader's situation and the owner's voice samples; same facts, no invented numbers; proposals of its own listed for confirmation."
+  },
+  {
+    "prompt": "Перенеси этот HTML-лендинг в Taptop.",
+    "should_trigger": false
+  },
+  {
+    "prompt": "Собери UI-кит из макета в Figma.",
+    "should_trigger": false
+  },
+  {
+    "prompt": "Сделай первый экран для студии занятий с комнатными растениями: хочу, чтобы цепляло.",
+    "should_trigger": true,
+    "expected": "Every headline candidate names the offer in plain words (in-person plant classes, city); the client's problem goes to the subheading; no problem-only question or metaphor as H1; each candidate shows the stranger test line «Это сайт ___, здесь можно ___»."
+  },
+  {
+    "prompt": "Сделай четыре варианта дизайна первого экрана для утверждённых текстов.",
+    "should_trigger": false,
+    "expected": "taptop-site-design."
+  }
+]

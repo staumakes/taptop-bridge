@@ -4,14 +4,25 @@
 // comes verbatim from the project stylesheet.
 const { h } = require('./markup');
 
-const TAGS = new Set(['a', 'button', 'div', 'span', 'p']);
+const TAGS = new Set(['a', 'button', 'div', 'span', 'p', 'form', 'label', 'input', 'textarea', 'select', 'option', 'fieldset', 'legend']);
+// Attributes a kit form may carry: what Taptop's native fields are set up from.
+const FIELD_ATTRIBUTES = { form: ['name'], input: ['type', 'placeholder', 'name', 'required', 'value'], textarea: ['placeholder', 'name', 'rows', 'required'], select: ['name', 'required'], option: ['value', 'selected'] };
 
 function element(item, where) {
   if (!item || !TAGS.has(item.tag || 'div')) throw new Error(`UI_KIT_DATA: ${where} needs a tag of ${[...TAGS].join(', ')}`);
-  const classes = Array.isArray(item.classes) ? item.classes : [item.classes];
-  if (!classes.length || classes.some(name => !/^[_a-zA-Z-][_a-zA-Z0-9-]*$/.test(name || ''))) throw new Error(`UI_KIT_DATA: ${where} needs valid classes`);
   const tag = item.tag || 'div';
-  const attrs = tag === 'a' ? { href: item.href || '#' } : tag === 'button' ? { type: 'button' } : {};
+  const classes = (Array.isArray(item.classes) ? item.classes : [item.classes]).filter(name => !(tag === 'option' && name === undefined));
+  if ((!classes.length && tag !== 'option') || classes.some(name => !/^[_a-zA-Z-][_a-zA-Z0-9-]*$/.test(name || ''))) throw new Error(`UI_KIT_DATA: ${where} needs valid classes`);
+  const attrs = tag === 'a' ? { href: item.href || '#' } : tag === 'button' ? { type: item.attrs?.type === 'submit' ? 'submit' : 'button' } : {};
+  for (const [name, value] of Object.entries(item.attrs || {})) {
+    if (tag === 'button' && name === 'type') continue;
+    if (!(FIELD_ATTRIBUTES[tag] || []).includes(name)) throw new Error(`UI_KIT_DATA: ${where} cannot carry ${name} on <${tag}>`);
+    attrs[name] = value === true ? '' : String(value);
+  }
+  if (['input', 'select', 'textarea'].includes(tag)) {
+    const options = tag === 'select' ? (item.children || []).map((child, index) => element({ ...child, tag: 'option' }, `${where}.${index}`)) : [];
+    return h(tag, classes, tag === 'textarea' ? String(item.text ?? '') : options, attrs);
+  }
   return h(tag, classes, item.children ? item.children.map((child, index) => element(child, `${where}.${index}`)) : String(item.text ?? ''), attrs);
 }
 

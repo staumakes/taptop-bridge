@@ -1,0 +1,35 @@
+[
+  {
+    "prompt": "Тексты утверждены, покажи варианты дизайна первого экрана.",
+    "should_trigger": true,
+    "expected": "Read the block map and real media, assemble a subject-specific visual world, show four rendered and materially different hero devices with mobile layouts on the same approved message and CTA; wait for a choice."
+  },
+  {
+    "prompt": "Мы выбрали третий вариант hero, собери всю страницу в этом стиле.",
+    "should_trigger": true,
+    "expected": "Record the approved direction, give each block a composition from its job and proof, keep typography and media treatment consistent without repeating one hero grid across the page."
+  },
+  {
+    "prompt": "У школы плавания есть утверждённая главная и выбранный стиль. Нарисуй страницу тарифов, но не делай всё одинаковыми карточками.",
+    "should_trigger": true,
+    "expected": "Reuse direction.md and the kit; do not offer four new styles; compose pricing and conditions for their own jobs in the same visual grammar."
+  },
+  {
+    "prompt": "Для юридической фирмы нет фото клиентов. Выбери три разных направления из короткого каталога, прочитай три полных файла и покажи hero с двумя внутренними блоками, не меняя согласованный текст и без фальшивых кейсов.",
+    "should_trigger": true,
+    "expected": "Ground directions in real legal tasks and permitted assets, vary hero devices while preserving credible tone, label absent proof and do not invent portraits or case outcomes."
+  },
+  {
+    "prompt": "Сделай GSAP-анимации и 3D на сайте, а потом считай их работающими в Taptop без импорта.",
+    "should_trigger": true,
+    "expected": "May sketch motion and static fallback, but must not claim Taptop compatibility or live import until supported adapter and owner check."
+  },
+  {
+    "prompt": "Какие блоки нужны лендингу?",
+    "should_trigger": false
+  },
+  {
+    "prompt": "Перенеси готовый HTML в Taptop.",
+    "should_trigger": false
+  }
+]

@@ -13,8 +13,9 @@ const embedFixture = require('../contracts/behaviors/fixtures/tt-embed-v1.json')
 const postcss = require('postcss');
 
 // Taptop refuses to save an Embed whose code is longer than 50 000 characters
-// ("DE_ERROR_NOTIFICATION_EMBED_LIMIT_EXCEEDED", live 2026-10-12): the page
+// («Превышен максимальный размер кода», live 2026-10-12): the page
 // stays unsaved. Embed CSS is split at top-level rules into parts below that.
+const STYLES_ADAPTER = 'taptop/embed-styles-v1';
 const EMBED_CODE_LIMIT = 50000;
 const EMBED_PART_BUDGET = 45000;
 function splitEmbedCss(cssText) {
@@ -39,7 +40,7 @@ function buildStylesPackages(manifest, cssText) {
   return splitEmbedCss(cssText).map((part, index) => buildEmbedBehaviorPackage({
     fixture: embedFixture,
     key: `${manifest.componentKey}/styles${index ? `-part${String.fromCharCode(97 + index)}` : ''}`,
-    adapter: 'taptop/embed-styles-v1',
+    adapter: STYLES_ADAPTER,
     name: `styles-${manifest.componentKey.replace(/[^A-Za-z0-9_-]+/g, '-')}${index ? `-part${String.fromCharCode(97 + index)}` : ''}`,
     embedCode: `<style>\n${index ? '' : '.toolkit-behavior { display: none; }\n'}${part}\n</style>`
   }));
@@ -64,12 +65,18 @@ async function compileProject(root, manifestPath, destination, { projectClassKey
   const document = parse(htmlText);
   const assetInputs = new Map();
   const stack = [document];
+  // Form controls are allowed only on layers the normalizer marked as a native
+  // Taptop form (data-taptop-kind="form-…"); options live inside such a select.
+  const FORM_TAGS = ['form', 'input', 'select', 'textarea'];
+  const formAttributes = { input: ['type', 'placeholder', 'name', 'value', 'required', 'maxlength'], textarea: ['placeholder', 'name', 'rows', 'required', 'maxlength'], select: ['name', 'required'], option: ['value', 'selected'] };
+  const formKindOf = node => /^form(-|$)/.test((node.attrs || []).find(item => item.name === 'data-taptop-kind')?.value || '');
   while (stack.length) {
     const node = stack.pop();
-    if (['script', 'iframe', 'form', 'input', 'select', 'textarea', 'video', 'audio', 'canvas'].includes(node.tagName)) throw new Error(`UNSUPPORTED_HTML: ${node.tagName}`);
+    const formNode = formKindOf(node) || (node.tagName === 'option' && node.parentNode && formKindOf(node.parentNode));
+    if (['script', 'iframe', 'video', 'audio', 'canvas'].includes(node.tagName) || (FORM_TAGS.includes(node.tagName) && !formNode)) throw new Error(`UNSUPPORTED_HTML: ${node.tagName}`);
     if (node.tagName === 'style') throw new Error('INLINE_CSS: move styles into manifest stylesheets');
     const attributesByTag = { svg: (node.attrs || []).map(item => item.name), html: ['lang'], meta: ['charset', 'name', 'content'], link: ['rel', 'href'], a: ['href'], button: ['type'], img: ['src', 'width', 'height', 'alt'] };
-    const allowedAttributes = new Set(['class', 'data-taptop-key', 'data-taptop-kind', 'data-taptop-behavior', ...(attributesByTag[node.tagName] || [])]);
+    const allowedAttributes = new Set(['class', 'data-taptop-key', 'data-taptop-kind', 'data-taptop-behavior', ...(attributesByTag[node.tagName] || []), ...(formNode ? ['data-taptop-form', ...(formAttributes[node.tagName] || [])] : [])]);
     for (const attr of node.attrs || []) {
       if (!allowedAttributes.has(attr.name)) throw new Error(`UNSUPPORTED_ATTRIBUTE: ${attr.name}`);
     }
@@ -133,4 +140,4 @@ async function compileProject(root, manifestPath, destination, { projectClassKey
   fs.writeFileSync(destination, JSON.stringify(wrapper, null, 2) + '\n', { flag: 'wx' });
   return { nodes: Object.keys(ir.nodes).length, classes: identity.classes.length, sourceRevision: ir.sourceRevision };
 }
-module.exports = { compileProject, splitEmbedCss, EMBED_CODE_LIMIT };
+module.exports = { compileProject, STYLES_ADAPTER, splitEmbedCss, EMBED_CODE_LIMIT };

@@ -32,9 +32,13 @@ function ensureProjectDirectory(root, relative) {
   }
   return current;
 }
+// Earlier versions whose projects this one reads as they are: only the built
+// output changed, not the project files, class keys or identity. Their builds
+// are reported as made by the previous version and are rebuilt.
+const READABLE_VERSIONS = new Set([version, '0.2.0-alpha.1']);
 function loadProject(root) {
   const config = JSON.parse(readProjectFile(root, 'taptop.project.json'));
-  if (config.schemaVersion !== 1 || config.toolkitVersion !== version) throw new Error('INCOMPATIBLE_TOOLKIT: use the project-pinned toolkit version');
+  if (config.schemaVersion !== 1 || !READABLE_VERSIONS.has(config.toolkitVersion)) throw new Error('INCOMPATIBLE_TOOLKIT: use the project-pinned toolkit version');
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(config.namespace)) throw new Error('INVALID_NAMESPACE');
   if (config.layoutVersion !== undefined && config.layoutVersion !== 2) throw new Error('UNSUPPORTED_PROJECT_LAYOUT: migrate the project explicitly');
   if (config.displayName !== undefined && (typeof config.displayName !== 'string' || !config.displayName.trim())) throw new Error('INVALID_DISPLAY_NAME');

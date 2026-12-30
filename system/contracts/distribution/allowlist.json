@@ -41,6 +41,14 @@
     {
       "path": "system/docs/references/",
       "reason": "external reference material; redistribution rights not established"
+    },
+    {
+      "path": "system/design-library/private/",
+      "reason": "personal styles from sources that forbid redistribution (Refero prompts); gitignored"
+    },
+    {
+      "path": "system/docs/release/decisions.md",
+      "reason": "private release decisions naming third parties and their permissions"
     }
   ],
   "neverInclude": [
@@ -57,6 +65,7 @@
     "system/docs/references/",
     "system/docs/release/migration-map.md",
     "system/docs/mvp-release-plan.md",
-    "system/docs/behavior-embed-roadmap.md"
+    "system/docs/behavior-embed-roadmap.md",
+    "system/docs/release/decisions.md"
   ]
 }

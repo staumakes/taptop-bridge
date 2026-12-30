@@ -12,7 +12,7 @@ const {
 test('registry lists every planned behavior family without claiming unsupported adapters are ready', () => {
   assert.deepStrictEqual(validateBehaviorAdapterRegistry(registry), []);
   const categories = new Set(registry.adapters.map((adapter) => adapter.category));
-  assert.deepStrictEqual(categories, new Set(['accordion', 'animation', 'cms', 'form', 'menu', 'slider', 'tabs', 'video']));
+  assert.deepStrictEqual(categories, new Set(['accordion', 'animation', 'cms', 'custom', 'form', 'menu', 'slider', 'tabs', 'video']));
   assert.ok(registry.adapters.every((adapter) => adapter.status !== 'editor-verified'));
 });
 

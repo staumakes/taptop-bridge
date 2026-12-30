@@ -62,15 +62,37 @@ function describe(element, win) {
     hasText,
     leaf: element.children.length === 0,
     blockified: /(^|-)(flex|grid)$/.test(parentDisplay),
+    ltr: style.direction === 'ltr',
+    justified: element.children.length === 0 && hasText ? lineSide(element, style) : null,
     box: [rect.left + win.scrollX, rect.top + win.scrollY, rect.width, rect.height].map(Math.round),
-    style: Object.fromEntries(STYLE_PROPS.map(prop => [prop, style.getPropertyValue(prop)]))
+    style: Object.fromEntries(STYLE_PROPS.map(prop => [prop, style.getPropertyValue(prop)])),
+    // Painted colours of an inline SVG and its parts: Taptop repaints them (SVG_PAINT_TO_EMBED).
+    paint: element.tagName.toLowerCase() === 'svg' ? [element, ...element.querySelectorAll('*')].map(part => { const own = win.getComputedStyle(part); return `${own.fill} ${own.stroke}`; }).join(' | ') : ''
   };
+}
+// Where a flex or grid text places its single line; null when the text wraps,
+// fills its box, or leaves the place to text-align.
+function lineSide(element, style) {
+  // Links, buttons and labels keep their justification only (no TEXT_JUSTIFY_TO_ALIGN).
+  if (/^(A|BUTTON|LABEL)$/.test(element.tagName) || !/(flex|grid)$/.test(style.display) || !oneLine(element)) return null;
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  const text = range.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  const [left, right] = [text.left - box.left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth), box.right - text.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)];
+  if (left + right < 2) return null;
+  return Math.abs(left - right) < 2 ? 'center' : left < right ? 'left' : 'right';
+}
+function oneLine(element) {
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size < 2;
 }
 // Documented normalizer equivalences, not differences: Taptop keeps only the
 // first font family (FONT_NAME), and a text layer is inline-flex, which a flex
 // or grid parent blockifies (TAPTOP_BASE_RESET). For a text leaf only the
 // outer display level changes layout; boxes are compared separately.
-function comparable(prop, item) {
+function comparable(prop, item, result = false) {
   const value = item.style[prop];
   if (prop === 'font-family') return value.split(',')[0].replace(/["']/g, '').trim().toLowerCase();
   // An SVG's children are not laid out by display, so only the outer level counts (SVG Icon is inline-flex).
@@ -78,6 +100,12 @@ function comparable(prop, item) {
     if (item.blockified) return 'block-level';
     return /^inline/.test(value) ? 'inline-level' : 'block-level';
   }
+  // TEXT_JUSTIFY_TO_ALIGN: a flex or grid text gets its justification as
+  // text-align too, because Taptop's text wrapper ignores justification. The
+  // original counts by where it puts its line, the result by its text-align.
+  if (prop === 'text-align' && item.justified && !result) return item.justified;
+  // In left-to-right text start is left and end is right.
+  if (prop === 'text-align' && item.ltr) return { start: 'left', end: 'right' }[value] || value;
   // Taptop stores px with two decimals: 23.995px and 24px render the same.
   if (/^-?[\d.]+px$/.test(value)) return `${Math.round(parseFloat(value) * 10) / 10}px`;
   return value;
@@ -173,9 +201,10 @@ function snapshot(frame, byKeys, skip = null) {
       if (delta.some(value => value > 1)) issues.push([key, `box ${item.box.join(',')} → ${other.box.join(',')}`, '']);
       const [ownAnimation, otherAnimation] = moving.map(names => names.get(key) || 'none');
       if (ownAnimation !== otherAnimation) issues.push([key, 'animation-name', `${ownAnimation} → ${otherAnimation}`]);
+      if (item.paint !== other.paint) issues.push([key, 'svg paint', `${item.paint} → ${other.paint}`]);
       for (const prop of STYLE_PROPS) {
         if (prop === 'line-height' && !item.hasText) continue;
-        if (comparable(prop, item) !== comparable(prop, other)) issues.push([key, prop, `${item.style[prop]} → ${other.style[prop]}`]);
+        if (comparable(prop, item) !== comparable(prop, other, true)) issues.push([key, prop, prop === 'text-align' && item.justified ? `line stands ${item.justified} → text-align ${other.style[prop]}` : `${item.style[prop]} → ${other.style[prop]}`]);
       }
     }
     results.push({ width, matchedBy: byKeys ? 'data-taptop-key' : 'document order', compared: left.map.size, issues, heights: [left.height, right.height], scrollWidths: [left.width, right.width] });

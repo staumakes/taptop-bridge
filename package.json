@@ -1,6 +1,6 @@
 {
   "name": "taptop-bridge",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "license": "MIT",
   "description": "Isolated experimental HTML to Taptop Bridge",
@@ -12,7 +12,8 @@
     "test": "node --test \"system/test/**/*.test.js\"",
     "toolkit": "node system/bin/taptop.js",
     "docs:sync": "node system/scripts/sync-agent-docs.js",
-    "docs:check": "node system/scripts/sync-agent-docs.js --check"
+    "docs:check": "node system/scripts/sync-agent-docs.js --check",
+    "skills:update": "node system/scripts/vendor-skills.js"
   },
   "bin": {
     "taptop-bridge": "system/bin/taptop.js"

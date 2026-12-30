@@ -1,0 +1,32 @@
+{
+  "note": "Third-party design skills shipped with Bridge so every user has them without installing anything. Files are copied verbatim from the pinned commit; npm run docs:sync places them in .claude/skills/ and .agents/skills/. Update with: npm run skills:update",
+  "sources": [
+    {
+      "id": "anthropic",
+      "repo": "https://github.com/anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "licenseFile": "skills/frontend-design/LICENSE.txt",
+      "path": "skills",
+      "skills": [
+        "frontend-design"
+      ]
+    },
+    {
+      "id": "emilkowalski",
+      "repo": "https://github.com/emilkowalski/skills",
+      "commit": "8660acef2380863cd8a6f40febd208e4f396d0d2",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "path": "skills",
+      "skills": [
+        "emil-design-eng",
+        "apple-design",
+        "improve-animations",
+        "choreograph",
+        "animation-performance",
+        "review-animations"
+      ]
+    }
+  ]
+}

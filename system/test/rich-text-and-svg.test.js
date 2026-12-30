@@ -49,3 +49,18 @@ test('an image without width/height attributes takes its intrinsic size from the
   assert.equal(image.widgetSettings.screen.maxWidth, '1');
   assert.equal(image.widgetSettings.screen.maxHeight, '1');
 });
+
+test('a 2x image is sent at its file size and shown at the size of the page', async t => {
+  const { root } = managedProject(t);
+  // Header of an 800x600 PNG: the size is read from it.
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000320000002580806000000' + '9a76827000000000' + '49454e44ae426082', 'hex');
+  write(root, 'input/photo/images/photo.png', png);
+  write(root, 'input/photo/index.html', '<section class="top"><img class="photo" src="images/photo.png" width="400" height="300" alt="Photo"></section>');
+  write(root, 'input/photo/styles.css', '.top { display: block; } .photo { max-width: 100%; }');
+  addArtifact(root, { key: 'pages/photo', html: 'input/photo/index.html', stylesheets: ['input/photo/styles.css'] });
+  const result = await buildArtifact({ projectRoot: root, artifactKey: 'pages/photo' });
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, result.jsonPath), 'utf8'));
+  const image = Object.values(pkg.clipboardData.copiedLayout.tree.tags).find(tag => tag.widgetName === 'tt_image');
+  assert.deepEqual([image.widgetSettings.screen.maxWidth, image.widgetSettings.screen.maxHeight], ['800', '600']);
+  assert.match(fs.readFileSync(path.join(root, result.htmlPath), 'utf8'), /u-bridge-w-400px/);
+});

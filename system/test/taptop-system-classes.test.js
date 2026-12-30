@@ -38,7 +38,7 @@ test('a rename that would collide with an existing source class stops normalizat
 
 // Taptop reads a trailing -<number> as its duplicate counter: a new class
 // "col-1" whose base "col" has no counter yet is stored as "col", and "q-007"
-// as "q-7" (live check of generateByName, 2026-10-12).
+// as "q-7" (live check, 2026-10-12).
 test('class names Taptop would respell as a duplicate counter are detected', () => {
   const { counterSafeClass } = require('../lib/taptop-system-classes');
   for (const name of ['col-1', 'mt-0', 'q-01', 'q-007', 'hero__div-inline-1', 'a--1']) assert.equal(counterSafeClass(name), name.replace(/-(\d+)$/, '_$1'), name);

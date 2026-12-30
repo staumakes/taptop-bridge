@@ -1,0 +1,5 @@
+{
+  "adapter": "taptop/embed-compare-v1",
+  "evidenceLevel": "locally-reproduced",
+  "summary": "Same tt_embed package and Scripts bridge as the accordion embed. The before and after images and the handle stay editable layers; the script clips the before layer and moves the handle with pointer, click and arrow keys, and sweeps once as a hint when the frame comes into view. Published-page behavior still needs a live check."
+}

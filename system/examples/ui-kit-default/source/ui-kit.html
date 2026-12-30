@@ -28,8 +28,8 @@
       <div class="kit-nav-group" data-taptop-key="kit-nav-group-2">
         <div class="kit-nav-title" data-taptop-key="kit-nav-title-2">Components</div>
         <a class="kit-nav-link" data-taptop-key="kit-nav-link-7" href="#buttons">Buttons</a>
-        <a class="kit-nav-link" data-taptop-key="kit-nav-link-8" href="#inputs">Inputs</a>
-        <a class="kit-nav-link" data-taptop-key="kit-nav-link-9" href="#selectors">Checkbox, Radio &amp; Switch</a>
+        <a class="kit-nav-link" data-taptop-key="kit-nav-link-8" href="#inputs">Form</a>
+        <a class="kit-nav-link" data-taptop-key="kit-nav-link-9" href="#selectors">Switch &amp; Slider</a>
         <a class="kit-nav-link" data-taptop-key="kit-nav-link-10" href="#badges">Badges &amp; Tags</a>
         <a class="kit-nav-link" data-taptop-key="kit-nav-link-11" href="#alerts">Alerts</a>
         <a class="kit-nav-link" data-taptop-key="kit-nav-link-12" href="#cards">Cards</a>
@@ -353,91 +353,82 @@
       </div>
     </section>
     <section class="kit-section kit-section--inputs" data-taptop-key="kit-section-8">
-      <h2 class="kit-section-title" data-taptop-key="kit-section-title-8">Inputs</h2>
-      <div class="kit-panel kit-grid--3" data-taptop-key="kit-panel-2">
-        <div class="field" data-taptop-key="field-1">
-          <span class="field-label" data-taptop-key="field-label-1">Label</span>
-          <div class="input" data-taptop-key="input-1">
-            <span class="input-placeholder" data-taptop-key="input-placeholder-1">Placeholder text</span>
+      <h2 class="kit-section-title" data-taptop-key="kit-section-title-8">Form</h2>
+      <div class="kit-panel" data-taptop-key="kit-panel-2">
+        <form class="form-demo" data-taptop-key="form-demo-1" name="Contact form">
+          <div class="form-demo-grid" data-taptop-key="form-demo-grid-1">
+            <label class="field" data-taptop-key="field-1">
+              <span class="field-label" data-taptop-key="field-label-1">Name</span>
+              <input class="input" data-taptop-key="input-1" type="text" name="name" placeholder="Your name" required="">
+            </label>
+            <label class="field" data-taptop-key="field-2">
+              <span class="field-label" data-taptop-key="field-label-2">Email</span>
+              <input class="input" data-taptop-key="input-2" type="email" name="email" placeholder="name@example.com" required="">
+            </label>
+            <label class="field" data-taptop-key="field-3">
+              <span class="field-label" data-taptop-key="field-label-3">Phone</span>
+              <input class="input" data-taptop-key="input-3" type="tel" name="phone" placeholder="+1 (___) ___-____">
+            </label>
+            <label class="field" data-taptop-key="field-4">
+              <span class="field-label" data-taptop-key="field-label-4">Select</span>
+              <select class="input input--select" data-taptop-key="input-4" name="topic">
+                <option>Option one</option>
+                <option>Option two</option>
+                <option>Option three</option>
+              </select>
+            </label>
+            <label class="field field--wide" data-taptop-key="field-5">
+              <span class="field-label" data-taptop-key="field-label-5">Textarea</span>
+              <textarea class="input input--textarea" data-taptop-key="input-5" name="message" placeholder="Write a message…"></textarea>
+            </label>
           </div>
-          <span class="field-hint" data-taptop-key="field-hint-1">Helper text goes here</span>
-        </div>
-        <div class="field" data-taptop-key="field-2">
-          <span class="field-label" data-taptop-key="field-label-2">Error state</span>
-          <div class="input input--error" data-taptop-key="input-2">
-            <span class="input-value" data-taptop-key="input-value-1">invalid@</span>
+          <div class="form-demo-choices" data-taptop-key="form-demo-choices-1">
+            <fieldset class="choice-group" data-taptop-key="choice-group-1">
+              <legend class="choice-group-title" data-taptop-key="choice-group-title-1">Checkbox</legend>
+              <div class="choice-list" data-taptop-key="choice-list-1">
+                <label class="choice" data-taptop-key="choice-1">
+                  <input class="choice-input" data-taptop-key="choice-input-1" type="checkbox" name="interests" value="Design">
+                  <span class="check" data-taptop-key="check-1"></span>
+                  <span class="choice-label" data-taptop-key="choice-label-1">Design</span>
+                </label>
+                <label class="choice" data-taptop-key="choice-2">
+                  <input class="choice-input" data-taptop-key="choice-input-2" type="checkbox" name="interests" value="Development">
+                  <span class="check" data-taptop-key="check-2"></span>
+                  <span class="choice-label" data-taptop-key="choice-label-2">Development</span>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="choice-group" data-taptop-key="choice-group-2">
+              <legend class="choice-group-title" data-taptop-key="choice-group-title-2">Radio</legend>
+              <div class="choice-list" data-taptop-key="choice-list-2">
+                <label class="choice" data-taptop-key="choice-3">
+                  <input class="choice-input" data-taptop-key="choice-input-3" type="radio" name="plan" value="Option A">
+                  <span class="radio" data-taptop-key="radio-1"></span>
+                  <span class="choice-label" data-taptop-key="choice-label-3">Option A</span>
+                </label>
+                <label class="choice" data-taptop-key="choice-4">
+                  <input class="choice-input" data-taptop-key="choice-input-4" type="radio" name="plan" value="Option B">
+                  <span class="radio" data-taptop-key="radio-2"></span>
+                  <span class="choice-label" data-taptop-key="choice-label-4">Option B</span>
+                </label>
+              </div>
+            </fieldset>
           </div>
-          <span class="field-error" data-taptop-key="field-error-1">— This field has an error</span>
-        </div>
-        <div class="field" data-taptop-key="field-3">
-          <span class="field-label" data-taptop-key="field-label-3">Disabled</span>
-          <div class="input input--disabled" data-taptop-key="input-3">
-            <span class="input-placeholder" data-taptop-key="input-placeholder-2">Can’t edit</span>
+          <button class="btn" data-taptop-key="btn-9" type="submit">Submit</button>
+          <div class="form-note form-note--success" data-taptop-key="form-note-1">
+            <span class="form-note-text" data-taptop-key="form-note-text-1">Thanks! Your message has been sent.</span>
           </div>
-        </div>
-        <div class="field" data-taptop-key="field-4">
-          <span class="field-label" data-taptop-key="field-label-4">Search</span>
-          <div class="input input--icon" data-taptop-key="input-4">
-            <div class="ico-sm" data-taptop-key="ico-sm-1">
-              <div class="ico-sm-ring" data-taptop-key="ico-sm-ring-1"></div>
-              <div class="ico-sm-handle" data-taptop-key="ico-sm-handle-1"></div>
-            </div>
-            <span class="input-placeholder" data-taptop-key="input-placeholder-3">Search…</span>
+          <div class="form-note form-note--error" data-taptop-key="form-note-2">
+            <span class="form-note-text" data-taptop-key="form-note-text-2">Something went wrong. Please try again.</span>
           </div>
-        </div>
-        <div class="field field--wide" data-taptop-key="field-5">
-          <span class="field-label" data-taptop-key="field-label-5">Textarea</span>
-          <div class="input input--textarea" data-taptop-key="input-5">
-            <span class="input-placeholder" data-taptop-key="input-placeholder-4">Write a message…</span>
-          </div>
-        </div>
-        <div class="field" data-taptop-key="field-6">
-          <span class="field-label" data-taptop-key="field-label-6">Select</span>
-          <div class="input input--select" data-taptop-key="input-6">
-            <span class="input-value" data-taptop-key="input-value-2">Option one</span>
-            <div class="ico-chevron" data-taptop-key="ico-chevron-2"></div>
-          </div>
-        </div>
-        <div class="field" data-taptop-key="field-7">
-          <span class="field-label" data-taptop-key="field-label-7">Slider — 40%</span>
-          <div class="slider" data-taptop-key="slider-1">
-            <div class="slider-fill" data-taptop-key="slider-fill-1"></div>
-            <div class="slider-thumb" data-taptop-key="slider-thumb-1"></div>
-          </div>
-        </div>
+        </form>
       </div>
     </section>
     <section class="kit-section kit-section--selectors" data-taptop-key="kit-section-9">
-      <h2 class="kit-section-title" data-taptop-key="kit-section-title-9">Checkbox, Radio &amp; Switch</h2>
+      <h2 class="kit-section-title" data-taptop-key="kit-section-title-9">Switch &amp; Slider</h2>
       <div class="kit-panel kit-columns" data-taptop-key="kit-panel-3">
         <div class="kit-column" data-taptop-key="kit-column-1">
-          <span class="kit-column-title" data-taptop-key="kit-column-title-1">Checkbox</span>
-          <div class="choice" data-taptop-key="choice-1">
-            <div class="check check--on" data-taptop-key="check-1">
-              <div class="check-mark" data-taptop-key="check-mark-1"></div>
-            </div>
-            <span class="choice-label" data-taptop-key="choice-label-1">Checked option</span>
-          </div>
-          <div class="choice" data-taptop-key="choice-2">
-            <div class="check" data-taptop-key="check-2"></div>
-            <span class="choice-label" data-taptop-key="choice-label-2">Unchecked option</span>
-          </div>
-        </div>
-        <div class="kit-column" data-taptop-key="kit-column-2">
-          <span class="kit-column-title" data-taptop-key="kit-column-title-2">Radio</span>
-          <div class="choice" data-taptop-key="choice-3">
-            <div class="radio radio--on" data-taptop-key="radio-1">
-              <div class="radio-dot" data-taptop-key="radio-dot-1"></div>
-            </div>
-            <span class="choice-label" data-taptop-key="choice-label-3">Option A</span>
-          </div>
-          <div class="choice" data-taptop-key="choice-4">
-            <div class="radio" data-taptop-key="radio-2"></div>
-            <span class="choice-label" data-taptop-key="choice-label-4">Option B</span>
-          </div>
-        </div>
-        <div class="kit-column" data-taptop-key="kit-column-3">
-          <span class="kit-column-title" data-taptop-key="kit-column-title-3">Switch</span>
+          <span class="kit-column-title" data-taptop-key="kit-column-title-1">Switch</span>
           <div class="choice" data-taptop-key="choice-5">
             <div class="switch switch--on" data-taptop-key="switch-1">
               <div class="switch-knob" data-taptop-key="switch-knob-1"></div>
@@ -449,6 +440,13 @@
               <div class="switch-knob" data-taptop-key="switch-knob-2"></div>
             </div>
             <span class="choice-label" data-taptop-key="choice-label-6">Off</span>
+          </div>
+        </div>
+        <div class="kit-column" data-taptop-key="kit-column-2">
+          <span class="kit-column-title" data-taptop-key="kit-column-title-2">Slider — 40%</span>
+          <div class="slider" data-taptop-key="slider-1">
+            <div class="slider-fill" data-taptop-key="slider-fill-1"></div>
+            <div class="slider-thumb" data-taptop-key="slider-thumb-1"></div>
           </div>
         </div>
       </div>
@@ -519,7 +517,7 @@
           <div class="card-mark" data-taptop-key="card-mark-1"></div>
           <span class="card-title" data-taptop-key="card-title-2">Elevated card</span>
           <span class="card-text" data-taptop-key="card-text-2">Uses shadow instead of border for separation.</span>
-          <button class="btn btn--sm" data-taptop-key="btn-9" type="button">Action</button>
+          <button class="btn btn--sm" data-taptop-key="btn-10" type="button">Action</button>
         </div>
         <div class="card card--inverse" data-taptop-key="card-3">
           <span class="card-eyebrow" data-taptop-key="card-eyebrow-1">FEATURED</span>
@@ -538,7 +536,7 @@
             <span class="navbar-link" data-taptop-key="navbar-link-2">Docs</span>
             <span class="navbar-link" data-taptop-key="navbar-link-3">Pricing</span>
           </div>
-          <button class="btn btn--sm" data-taptop-key="btn-10" type="button">Sign in</button>
+          <button class="btn btn--sm" data-taptop-key="btn-11" type="button">Sign in</button>
         </div>
         <div class="breadcrumbs" data-taptop-key="breadcrumbs-1">
           <span class="crumb" data-taptop-key="crumb-1">Home</span>
@@ -573,14 +571,14 @@
           <div class="accordion-item accordion-item--open" data-taptop-key="accordion-item-1">
             <div class="accordion-head" data-taptop-key="accordion-head-1">
               <span class="accordion-title" data-taptop-key="accordion-title-1">What is included in the free plan?</span>
-              <div class="ico-chevron ico-chevron--up" data-taptop-key="ico-chevron-3"></div>
+              <div class="ico-chevron ico-chevron--up" data-taptop-key="ico-chevron-2"></div>
             </div>
             <span class="accordion-body" data-taptop-key="accordion-body-1">All core components, tokens, and up to three projects.</span>
           </div>
           <div class="accordion-item" data-taptop-key="accordion-item-2">
             <div class="accordion-head" data-taptop-key="accordion-head-2">
               <span class="accordion-title" data-taptop-key="accordion-title-2">Can I export my components?</span>
-              <div class="ico-chevron" data-taptop-key="ico-chevron-4"></div>
+              <div class="ico-chevron" data-taptop-key="ico-chevron-3"></div>
             </div>
           </div>
         </div>
@@ -643,14 +641,14 @@
           <span class="modal-title" data-taptop-key="modal-title-1">Delete project?</span>
           <span class="modal-text" data-taptop-key="modal-text-1">This action cannot be undone. All files and history will be permanently removed.</span>
           <div class="modal-actions" data-taptop-key="modal-actions-1">
-            <button class="btn btn--secondary btn--sm" data-taptop-key="btn-11" type="button">Cancel</button>
-            <button class="btn btn--sm" data-taptop-key="btn-12" type="button">Delete</button>
+            <button class="btn btn--secondary btn--sm" data-taptop-key="btn-12" type="button">Cancel</button>
+            <button class="btn btn--sm" data-taptop-key="btn-13" type="button">Delete</button>
           </div>
         </div>
         <div class="kit-stack" data-taptop-key="kit-stack-3">
           <div class="toast" data-taptop-key="toast-1">
             <div class="toast-icon" data-taptop-key="toast-icon-1">
-              <div class="check-mark" data-taptop-key="check-mark-2"></div>
+              <div class="check-mark" data-taptop-key="check-mark-1"></div>
             </div>
             <span class="toast-text" data-taptop-key="toast-text-1">Changes saved</span>
             <span class="toast-action" data-taptop-key="toast-action-1">Undo</span>

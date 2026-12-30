@@ -36,7 +36,7 @@ npm run toolkit -- build --project projects/<folder> --artifact pages/home
 npm run toolkit -- serve
 ```
 
-Open `links.compare` (comparison at all eight widths) and `links.results`. The tool must report a non-zero number of matched elements and zero differences, or each difference explained. “font not installed locally” means text sizes are not comparable: ask the user to install the font (or the original to link it) and compare again; do not record a pass meanwhile. An image larger in the preview than in the original is an open question that needs the editor check (`system/docs/html-normalizer.md`, Known limits). Then:
+Open `links.compare` (comparison at all eight widths) and `links.results`. The tool must report a non-zero number of matched elements and zero differences, or each difference explained. “font not installed locally” means text sizes are not comparable: ask the user to install the font (or the original to link it) and compare again; do not record a pass meanwhile. An image larger in the preview than in the original is an open question that needs the editor check (`system/docs/html-normalizer.md`, Known limits). Then: When the page has interaction, open `links.live` too and use every block by hand at desktop and phone width: the comparison page runs no scripts.
 
 ```sh
 npm run toolkit -- check --project projects/<folder> --artifact pages/home --level local --result passed --note "8 widths, N elements, 0 differences"

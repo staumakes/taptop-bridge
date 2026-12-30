@@ -10,7 +10,7 @@ const { writeUiKit } = require('../lib/ui-kit/write');
 const { normalizeProject } = require('../lib/normalize-project');
 const { listProjects, resolveProject } = require('../lib/workspace-projects');
 const { addArtifact } = require('../lib/project-artifacts');
-const { buildArtifact } = require('../lib/build-artifact');
+const { buildArtifact, LIVE_PAGE } = require('../lib/build-artifact');
 const { artifactStatuses, writeIndex } = require('../lib/output-catalog');
 const { acquireProjectLock } = require('../lib/project-lock');
 const { doctorProject } = require('../lib/doctor-project');
@@ -20,6 +20,8 @@ const { getArtifact } = require('../lib/project-artifacts');
 const { nextAction } = require('../lib/next-action');
 const { checkUiKitData } = require('../lib/ui-kit/check');
 const { figmaExport, figmaLink } = require('../lib/figma-export');
+const { contentCheck, siteCheck } = require('../lib/content-check');
+const { designCheck } = require('../lib/design-check');
 
 const TOOLKIT_ROOT = path.resolve(__dirname, '../..');
 const SERVE_PORT = 4320;
@@ -96,6 +98,8 @@ async function main(args) {
       links.serve = 'npm run toolkit -- serve';
       links.results = `${base}/output/html/index.html`;
       links.preview = `${base}/${result.htmlPath}`;
+      const live = path.posix.join(path.posix.dirname(result.htmlPath), LIVE_PAGE);
+      if (fs.existsSync(path.join(root, live))) links.live = `${base}/${live}`;
       links.compare = `http://127.0.0.1:${SERVE_PORT}/system/docs/tools/normalize-compare.html?original=/${fromToolkit}/${path.posix.dirname(result.htmlPath)}/original.html&normalized=/${fromToolkit}/${result.htmlPath}`;
     }
     print({ ...result, results: 'output/html/index.html', links, note: 'Built and preflighted locally; this is not a verified Taptop import. Compare the preview, then import the JSON and check the editor.' });
@@ -118,6 +122,19 @@ async function main(args) {
     const root = path.resolve(process.cwd(), opts.project);
     if (!fs.existsSync(root) || fs.lstatSync(root).isSymbolicLink()) throw new Error(`INVALID_SELECTION: ${opts.project} is not a project folder`);
     print(nextAction(root));
+  } else if (command === 'content-check') {
+    const opts = options(values, { allowed: ['project', 'page'] });
+    const root = selectProject(opts.project);
+    const report = opts.page === undefined ? siteCheck(root) : contentCheck(root, opts.page);
+    print(report);
+    if (!report.ok) process.exitCode = 1;
+  } else if (command === 'design-check') {
+    const opts = options(values, { allowed: ['project', 'page', 'shoot'], flags: ['shoot'] });
+    const root = selectProject(opts.project);
+    if (!opts.page) throw new Error('--page is required');
+    const report = await designCheck(root, opts.page, { shoot: opts.shoot === true });
+    print(report);
+    if (!report.ok) process.exitCode = 1;
   } else if (command === 'check') {
     const opts = options(values, { allowed: ['project', 'artifact', 'level', 'result', 'note'] });
     const root = selectProject(opts.project);
